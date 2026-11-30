@@ -411,6 +411,7 @@ jobs:
             --workdir /workspace \
             "$image" \
             bash -euc '
+              sed -i "s|http://|https://|g" /etc/apt/sources.list.d/ubuntu.sources
               apt-get update
               DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-psutil ca-certificates
               python3 benchmarks/run_real_data_backtest.py \
