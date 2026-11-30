@@ -99,6 +99,10 @@ class PerformanceWorkflowTests(unittest.TestCase):
         step = workflow[start:end]
 
         self.assertIn('sed -i "s|http://|https://|g" /etc/apt/sources.list.d/ubuntu.sources', step)
+        self.assertIn(
+            "source=/etc/ssl/certs/ca-certificates.crt,target=/etc/ssl/certs/ca-certificates.crt,readonly",
+            step,
+        )
         self.assertIn("apt-get update", step)
         self.assertIn("python3-psutil", step)
 
