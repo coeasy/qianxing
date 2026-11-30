@@ -23094,10 +23094,14 @@ def web_console_check() -> None:
         "部署修订创建与操作提交前都复核静态控制台回环边界",
         f"部署写入口的回环防线数量错误：{deployment_guards}",
     )
+    bff_entry_prefill = "const seeded = saved || bffEntryBase();" in code or (
+        "const bootstrapBase = bffEntryBase();" in code
+        and "const seeded = saved || bootstrapBase;" in code
+        and "if (bootstrapBase) clearBootstrapTokenFromAddressBar();" in code
+        and 'params.delete("token")' in code
+    )
     check(
-        "function bffEntryBase()" in code
-        and 'has("token")' in code
-        and "const seeded = saved || bffEntryBase();" in code,
+        "function bffEntryBase()" in code and 'has("token")' in code and bff_entry_prefill,
         "同源 BFF 形态的入口 URL 预填本源：带 ?token= 的入口只有 BFF 一种解释，监听地址不必从横幅手抄",
         "预填被摘掉（连接入口回到空白）或条件丢失（静态形态也预填），后者会把静态服务的源当成 API 源连上去",
     )
