@@ -16,6 +16,7 @@ PYTHON_ROOT = ROOT / "python"
 sys.path.insert(0, str(PYTHON_ROOT))
 
 from qianxing import cli
+from qianxing_bridge import native
 from qianxing_bridge.strategy import StrategyInput
 from qianxing_strategy import BaseStrategy
 from qianxing_strategy import diagnostic_callback_worker
@@ -1085,6 +1086,64 @@ class CallbackStrategyDiagnosticsTest(unittest.TestCase):
             self.assertEqual(
                 write_html.call_args.args[0]["research_details"], {"kind": "bar", "runs": []}
             )
+            self.assertIn("Interactive HTML report:", stderr.getvalue())
+
+    @unittest.skipUnless(native.available(), "requires the built qx-python extension")
+    def test_research_command_runs_search_oos_diagnostics_and_html_end_to_end(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            strategy_file = ROOT / "python" / "examples" / "strategy_file_sma.py"
+            spec = json.loads(
+                (ROOT / "python" / "examples" / "strategy-file-search.example.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            spec["experiment_id"] = "guided-research-e2e"
+            spec["base"]["run_id"] = "guided-research-e2e-base"
+            spec["base"]["bars_path"] = str(
+                (ROOT / "deploy" / "qianxing.bar-frame.example.json").resolve()
+            )
+            spec["base"]["output_dir"] = str((root / "runs").resolve())
+            spec["parameter_space"] = [{"name": "fast_window", "values": [3, 5]}]
+            input_path = root / "experiment.json"
+            input_path.write_text(json.dumps(spec), encoding="utf-8")
+            report_path = root / "research.html"
+            stdout = io.StringIO()
+            stderr = io.StringIO()
+
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = cli.main(
+                    [
+                        "research",
+                        str(strategy_file),
+                        str(input_path),
+                        "--html",
+                        str(report_path),
+                        "--diagnostic-startup-windows",
+                        "40",
+                        "50",
+                        "--diagnostic-max-checks",
+                        "1",
+                        "--diagnostic-timeout-seconds",
+                        "30",
+                        "--diagnostic-candidate-limit",
+                        "2",
+                    ]
+                )
+
+            result = json.loads(stdout.getvalue())
+            self.assertEqual(code, 0, stderr.getvalue())
+            self.assertEqual(result["candidate_count"], 2)
+            self.assertEqual(result["succeeded_candidates"], 2)
+            self.assertIsNotNone(result["out_of_sample"])
+            self.assertEqual(
+                result["candidate_diagnostics"]["coverage_status"], "complete"
+            )
+            self.assertEqual(result["candidate_diagnostics"]["diagnosed_count"], 2)
+            self.assertTrue(report_path.is_file())
+            report = report_path.read_text(encoding="utf-8")
+            self.assertIn("<html", report.lower())
+            self.assertIn("out_of_sample", report)
             self.assertIn("Interactive HTML report:", stderr.getvalue())
 
     def test_guided_research_requires_oos_split_and_effectiveness_baseline(self):
