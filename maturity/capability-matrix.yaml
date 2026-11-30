@@ -75,9 +75,9 @@ domains:
   - name: cpp_sdk
     capability_id: qx.domain.cpp_sdk
     level: partial
-    evidence: [cpp/include/qianxing_app.hpp, cpp/tests/app_client_smoke.cpp, cpp/tests/consumer, maturity/language_api_contract.yaml]
-    limitations: ["C++ 客户端依赖集成方自带 HTTP transport：默认传输（TLS 认证、keep-alive、截止时间、重试、SSE/WS、取消）未落地", "尚不是独立交易运行时——header-only client 不得被描述成本地交易引擎", "Windows/Linux/macOS x64 CI 已构建 C++ SDK、执行 Release CTest、安装并运行 find_package consumer，且在 Rust 宿主加载 C ABI 插件与验证 JSONL/shared-memory worker；其它 CPU 架构尚未认证"]
-    next_gate: "落方案 §6.3 的默认 HTTP transport 与异步生命周期，并补安装后全链路测试与 ABI 版本检查"
+    evidence: [cpp/include/qianxing_app.hpp, cpp/include/qianxing_curl_transport.hpp, cpp/src/qianxing_curl_transport.cpp, cpp/tests/app_client_smoke.cpp, cpp/tests/curl_transport_smoke.cpp, cpp/tests/curl_transport_e2e.py, cpp/tests/consumer, maturity/language_api_contract.yaml]
+    limitations: ["可选 libcurl transport 已提供同步 GET/POST、TLS 校验、Bearer/mTLS、keep-alive、请求超时和响应大小上限；无自动重试、SSE/WebSocket、异步取消或远端 callback 托管", "尚不是独立交易运行时——header-only client 不得被描述成本地交易引擎", "Windows/Linux/macOS x64 CI 已构建 C++ SDK、执行 Release CTest、安装并运行 find_package consumer，且在 Rust 宿主加载 C ABI 插件与验证 JSONL/shared-memory worker；新增 libcurl transport 的跨平台消费验收需由 CI 运行确认；其它 CPU 架构尚未认证"]
+    next_gate: "为已安装的 libcurl transport 补齐 Windows/Linux/macOS 消费与协议往返验收；后续再评估 SSE/异步取消和 ABI 版本检查，不对命令做非幂等自动重试"
 
   - name: rust_sdk
     capability_id: qx.domain.rust_sdk

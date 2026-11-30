@@ -1,10 +1,21 @@
 #include <qianxing_ring.hpp>
 #include <qianxing_app.hpp>
 #include <qianxing_strategy.h>
+#ifdef QX_HAS_CURL_TRANSPORT
+#include <qianxing_curl_transport.hpp>
+#endif
 
 #include <string>
 
 int main() {
+#ifdef QX_HAS_CURL_TRANSPORT
+    qianxing::CurlAppTransportOptions transport_options;
+    transport_options.base_url = "https://127.0.0.1:5666";
+    auto installed_transport = qianxing::make_curl_app_transport(std::move(transport_options));
+    if (!installed_transport) {
+        return 1;
+    }
+#endif
     qianxing::AppClient app([](std::string_view method, std::string_view path,
                               std::string_view body) {
         // The route comes from the header's declaration surface, never from a
