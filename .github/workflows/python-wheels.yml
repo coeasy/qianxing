@@ -32,6 +32,10 @@ env:
   GIT_CONFIG_VALUE_0: 'true'
   QX_RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 
+concurrency:
+  group: release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   version-consistency:
     name: 版本三处一致
@@ -275,17 +279,45 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version-consistency.outputs.release_sha }}
+          path: publisher
       - uses: actions/download-artifact@v4
         with:
           pattern: wheel-*
           path: dist
           merge-multiple: true
+      - name: Check whether this exact PyPI version is already present
+        id: pypi-preflight
+        run: >-
+          python publisher/tools/verify_pypi_wheels.py
+          --mode preflight
+          --version "${QX_RELEASE_TAG#v}"
+          --wheels-dir dist
+          --output "$RUNNER_TEMP/pypi-preflight.json"
       - name: Publish with PyPI Trusted Publishing
+        if: steps.pypi-preflight.outputs.status == 'absent'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
+      - name: Download PyPI wheels and verify exact bytes
+        run: >-
+          python publisher/tools/verify_pypi_wheels.py
+          --mode verify
+          --version "${QX_RELEASE_TAG#v}"
+          --wheels-dir dist
+          --attempts 30
+          --delay-seconds 10
+          --output "$RUNNER_TEMP/pypi-verification.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pypi-verification
+          path: ${{ runner.temp }}/pypi-verification.json
+          if-no-files-found: error
 
   cpp-sdk:
     name: C++ SDK
@@ -490,9 +522,31 @@ jobs:
     needs: [publish-python]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pypi-verification
+          path: ${{ runner.temp }}/pypi-verification
+      - name: Add PyPI read-back evidence and refresh the release hash manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          asset_dir="$RUNNER_TEMP/final-release-assets"
+          mkdir -p "$asset_dir"
+          gh release download "$QX_RELEASE_TAG" --dir "$asset_dir"
+          cp "$RUNNER_TEMP/pypi-verification/pypi-verification.json" "$asset_dir/"
+          cd "$asset_dir"
+          find . -type f ! -name 'SHA256SUMS' ! -name 'release-identity.json' -printf '%P\0' \
+            | sort -z | xargs -0 sha256sum > SHA256SUMS
+          gh release upload "$QX_RELEASE_TAG" \
+            "$asset_dir/pypi-verification.json" \
+            "$asset_dir/SHA256SUMS" \
+            --clobber
       - name: Publish staged release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

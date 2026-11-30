@@ -15627,6 +15627,40 @@ def release_supply_chain_check() -> None:
         "草稿 Release 排除 CI 测试 wheel，并在上传 PyPI 前逐文件比对两个渠道",
         "草稿 Release 的 wheel 来源或两个渠道的文件比对缺失",
     )
+    pypi_verifier = ROOT / "tools" / "verify_pypi_wheels.py"
+    pypi_verifier_tests = ROOT / "tools" / "test_verify_pypi_wheels.py"
+    pypi_verifier_text = pypi_verifier.read_text(encoding="utf-8") if pypi_verifier.is_file() else ""
+    pypi_verifier_test_text = (
+        pypi_verifier_tests.read_text(encoding="utf-8") if pypi_verifier_tests.is_file() else ""
+    )
+    publish_action = publish_job.find("pypa/gh-action-pypi-publish@release/v1")
+    readback_action = publish_job.find("--mode verify")
+    pypi_rerun_gate = (
+        "--mode preflight" in publish_job
+        and "id: pypi-preflight" in publish_job
+        and "if: steps.pypi-preflight.outputs.status == 'absent'" in publish_job
+    )
+    pypi_post_publish_readback = (
+        pypi_verifier.is_file()
+        and pypi_verifier_tests.is_file()
+        and publish_action >= 0
+        and readback_action > publish_action
+        and "files.pythonhosted.org" in pypi_verifier_text
+        and "_download_digest" in pypi_verifier_text
+        and "test_verify_downloads_and_compares_all_three_wheel_bytes" in pypi_verifier_test_text
+        and "test_verify_refuses_an_unexpected_pypi_wheel" in pypi_verifier_test_text
+        and "test_verify_refuses_non_pypi_download_hosts" in pypi_verifier_test_text
+        and "name: pypi-verification" in publish_job
+        and "pypi-verification" in release_job_sections["publish-github-release"]
+        and "Add PyPI read-back evidence" in release_job_sections["publish-github-release"]
+        and "gh release upload" in release_job_sections["publish-github-release"]
+        and "sha256sum > SHA256SUMS" in release_job_sections["publish-github-release"]
+    )
+    check(
+        pypi_post_publish_readback and pypi_rerun_gate,
+        "PyPI 上传后从官方分发地址逐字节回读三平台 wheel；精确重跑可验证后续发布，冲突版本拒绝续发",
+        f"回读验证={pypi_post_publish_readback}，幂等预检={pypi_rerun_gate}",
+    )
     pyproject = ROOT / "python" / "pyproject.toml"
     pyproject_text = pyproject.read_text(encoding="utf-8") if pyproject.is_file() else ""
     check(
