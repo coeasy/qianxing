@@ -460,7 +460,7 @@ fn provider_depth_backtest_http_route_runs_freezes_and_returns_artifacts() {
     assert_eq!(view["summary"]["provider"]["provider_id"], "quote-fixture");
     assert_eq!(
         view["summary"]["provider"]["source_lineage"]["attempted_sources"],
-        ["quote-fixture"]
+        serde_json::json!(["quote-fixture"])
     );
 
     let report_response = service.handle(
@@ -535,7 +535,7 @@ fn provider_backtest_http_route_runs_freezes_and_returns_artifacts() {
     assert_eq!(view["bars"]["source_status"], "verified");
     assert_eq!(
         view["summary"]["provider"]["dataset"]["source_lineage"]["attempted_sources"],
-        ["fixture"]
+        serde_json::json!(["fixture"])
     );
     assert_eq!(
         view["summary"]["provider"]["dataset_verdict"]["usable"],
