@@ -458,6 +458,10 @@ fn provider_depth_backtest_http_route_runs_freezes_and_returns_artifacts() {
     assert_eq!(view["verification"]["verified"], true);
     assert_eq!(view["depth"]["source_status"], "verified");
     assert_eq!(view["summary"]["provider"]["provider_id"], "quote-fixture");
+    assert_eq!(
+        view["summary"]["provider"]["source_lineage"]["attempted_sources"],
+        serde_json::json!(["quote-fixture"])
+    );
 
     let report_response = service.handle(
         "POST",
@@ -529,6 +533,10 @@ fn provider_backtest_http_route_runs_freezes_and_returns_artifacts() {
     assert_eq!(view["run_kind"], "provider_bar");
     assert_eq!(view["verification"]["verified"], true);
     assert_eq!(view["bars"]["source_status"], "verified");
+    assert_eq!(
+        view["summary"]["provider"]["dataset"]["source_lineage"]["attempted_sources"],
+        serde_json::json!(["fixture"])
+    );
     assert_eq!(
         view["summary"]["provider"]["dataset_verdict"]["usable"],
         true

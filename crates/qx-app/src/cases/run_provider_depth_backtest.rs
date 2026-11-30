@@ -328,6 +328,7 @@ pub fn run_provider_depth_backtest(
             source_lineage: DatasetSourceLineage {
                 primary_source: result.provider_id.clone(),
                 backup_sources: Vec::new(),
+                attempted_sources: result.retry_chain.clone(),
             },
         };
         manifest
@@ -603,6 +604,10 @@ mod tests {
         let frozen = DepthFrame::from_json(&std::fs::read_to_string(&depth_path).unwrap()).unwrap();
         assert_eq!(outcome.provider_id, "fixture-depth");
         assert_eq!(outcome.retry_chain, ["fixture-depth"]);
+        assert_eq!(
+            outcome.manifest.source_lineage.attempted_sources,
+            ["fixture-depth"]
+        );
         assert!(frozen.source.contains("#source="));
         assert_eq!(frozen.snapshots.len(), 3);
         assert_eq!(outcome.outcome.run_id, "provider-depth-e2e");

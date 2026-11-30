@@ -101,6 +101,7 @@ pub fn manifest_from_bar_frame(
         source_lineage: DatasetSourceLineage {
             primary_source: primary_source.to_owned(),
             backup_sources: Vec::new(),
+            attempted_sources: Vec::new(),
         },
     };
     manifest.validate()?;

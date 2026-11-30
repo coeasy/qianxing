@@ -707,6 +707,7 @@ mod tests {
             source_lineage: qx_data::DatasetSourceLineage {
                 primary_source: "test-provider".into(),
                 backup_sources: Vec::new(),
+                attempted_sources: Vec::new(),
             },
         };
         let manifest_payload = manifest.to_json().expect("manifest JSON");

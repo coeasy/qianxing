@@ -80,4 +80,16 @@ fn bar_normalization_failure_fails_over_and_binds_the_full_retry_chain() {
         .source
         .0
         .contains(&format!("source={:016x}", fetched.result.source_hash)));
+    let manifest = fetched
+        .dataset_manifest("btc-1m", "snapshot-1", 60_000, "UTC")
+        .expect("validated failover result should retain its lineage in the dataset manifest");
+    assert_eq!(manifest.source_lineage.primary_source, "backup");
+    assert_eq!(
+        manifest.source_lineage.attempted_sources,
+        ["primary", "backup"]
+    );
+    assert!(manifest
+        .warnings()
+        .iter()
+        .any(|warning| warning.contains("primary → backup")));
 }
