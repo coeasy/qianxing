@@ -55,7 +55,9 @@ impl BinanceSpotVenue {
                     let last_order_id = last_order_id.ok_or_else(|| {
                         QxError::ReconcileRequired("Binance allOrders 分页返回空 orderId".into())
                     })?;
-                    if last_order_id == 0 || previous_last_order_id == Some(last_order_id) {
+                    if last_order_id == 0
+                        || previous_last_order_id.is_some_and(|previous| last_order_id <= previous)
+                    {
                         return Err(QxError::ReconcileRequired(
                             "Binance allOrders 分页游标未前进".into(),
                         ));
@@ -234,7 +236,9 @@ impl BinanceSpotVenue {
             let last_trade_id = last_trade_id.ok_or_else(|| {
                 QxError::ReconcileRequired("Binance myTrades 分页缺少 trade id".into())
             })?;
-            if last_trade_id == 0 || previous_last_trade_id == Some(last_trade_id) {
+            if last_trade_id == 0
+                || previous_last_trade_id.is_some_and(|previous| last_trade_id <= previous)
+            {
                 return Err(QxError::ReconcileRequired(
                     "Binance myTrades 分页游标未前进".into(),
                 ));
