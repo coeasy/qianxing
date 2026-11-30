@@ -1,7 +1,8 @@
 use qx_storage::{
     outbox_exhausted, ConsumerEngine, ConsumerOutcome, ConsumerProjection, ConsumerStateStore,
-    FileConsumerStateStore, FileOutboxStore, OutboxEvent, OutboxPublisher, OutboxRelay,
-    OutboxStore, StorageError, TransactionalConsumerStateStore, OUTBOX_MAX_ATTEMPTS,
+    DeadLetterRecord, FileConsumerStateStore, FileOutboxStore, OutboxEvent, OutboxPublisher,
+    OutboxRelay, OutboxStore, StorageError, TransactionalConsumerStateStore,
+    MAX_DEAD_LETTER_READ_LIMIT, OUTBOX_MAX_ATTEMPTS,
 };
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -54,6 +55,72 @@ fn consumer_event() -> OutboxEvent {
     }
 }
 
+fn assert_dead_letter_query_contract<S: ConsumerStateStore>(
+    store: &S,
+    group_id: &str,
+    event_id: &str,
+) {
+    let original = store
+        .dead_letters_for_event(group_id, event_id, 1)
+        .unwrap()
+        .into_iter()
+        .next()
+        .expect("the consumer contract must have produced a dead letter");
+    assert_eq!(original.attempts, 2);
+    store
+        .append_dead_letter(DeadLetterRecord {
+            attempts: 10,
+            error: "later attempt".into(),
+            ..original
+        })
+        .unwrap();
+
+    let listed: Vec<u32> = store
+        .dead_letters(group_id, MAX_DEAD_LETTER_READ_LIMIT)
+        .unwrap()
+        .into_iter()
+        .filter(|record| record.event_id == event_id)
+        .map(|record| record.attempts)
+        .collect();
+    assert_eq!(listed, vec![2, 10], "list order is numeric and stable");
+    let first_page: Vec<u32> = store
+        .dead_letters(group_id, 1)
+        .unwrap()
+        .into_iter()
+        .filter(|record| record.event_id == event_id)
+        .map(|record| record.attempts)
+        .collect();
+    assert_eq!(first_page, vec![2], "bounded list keeps the earliest row");
+
+    let latest = store.dead_letters_for_event(group_id, event_id, 1).unwrap();
+    assert_eq!(latest.len(), 1);
+    assert_eq!(
+        latest[0].attempts, 10,
+        "event lookup returns the newest attempt"
+    );
+    let history: Vec<u32> = store
+        .dead_letters_for_event(group_id, event_id, 2)
+        .unwrap()
+        .into_iter()
+        .map(|record| record.attempts)
+        .collect();
+    assert_eq!(history, vec![10, 2], "event history is newest first");
+
+    assert!(store.dead_letters(group_id, 0).unwrap().is_empty());
+    assert!(store
+        .dead_letters_for_event(group_id, event_id, 0)
+        .unwrap()
+        .is_empty());
+    assert!(matches!(
+        store.dead_letters(group_id, usize::MAX),
+        Err(StorageError::Conflict(_))
+    ));
+    assert!(matches!(
+        store.dead_letters_for_event(group_id, event_id, usize::MAX),
+        Err(StorageError::Conflict(_))
+    ));
+}
+
 #[path = "outbox_backend_semantics/consumer_scope.rs"]
 mod consumer_scope;
 #[cfg(feature = "sqlite")]
@@ -94,6 +161,7 @@ where
         ConsumerOutcome::DeadLettered
     );
     assert_eq!(store.dead_letters("ledger-reducer", 10).unwrap().len(), 1);
+    assert_dead_letter_query_contract(&store, "ledger-reducer", "consumer-event-2");
 }
 
 fn assert_transactional_consumer_semantics<S>(store: S, scope: &str)
@@ -150,6 +218,7 @@ where
         ConsumerOutcome::DeadLettered
     );
     assert_eq!(store.dead_letters(&group_id, 10).unwrap().len(), 1);
+    assert_dead_letter_query_contract(&store, &group_id, &format!("{scope}-consumer-event-2"));
 }
 
 fn assert_semantics<S: OutboxStore>(store: &S) {

@@ -247,7 +247,48 @@ impl ConsumerStateStore for FileConsumerStateStore {
         group_id: &str,
         limit: usize,
     ) -> Result<Vec<DeadLetterRecord>, StorageError> {
-        self.validate_dead_letters_request(group_id)?;
+        self.validate_dead_letters_request(group_id, limit)?;
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut result = std::collections::BTreeMap::new();
+        for path in self.list_records()? {
+            let state = self.read_state(&path)?;
+            for record in state
+                .dead_letters
+                .into_iter()
+                .filter(|record| record.group_id == group_id)
+            {
+                let key = (record.attempts, record.event_id.clone());
+                if result.contains_key(&key) {
+                    continue;
+                }
+                if result.len() < limit {
+                    result.insert(key, record);
+                    continue;
+                }
+                if result.last_key_value().is_some_and(|(_, last_record)| {
+                    crate::consumer_state_store::compare_dead_letter_order(&record, last_record)
+                        .is_lt()
+                }) {
+                    result.pop_last();
+                    result.insert(key, record);
+                }
+            }
+        }
+        Ok(result.into_values().collect())
+    }
+
+    fn dead_letters_for_event(
+        &self,
+        group_id: &str,
+        event_id: &str,
+        limit: usize,
+    ) -> Result<Vec<DeadLetterRecord>, StorageError> {
+        self.validate_dead_letters_for_event_request(group_id, event_id, limit)?;
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
         let mut result = Vec::new();
         for path in self.list_records()? {
             let state = self.read_state(&path)?;
@@ -255,10 +296,10 @@ impl ConsumerStateStore for FileConsumerStateStore {
                 state
                     .dead_letters
                     .into_iter()
-                    .filter(|record| record.group_id == group_id),
+                    .filter(|record| record.group_id == group_id && record.event_id == event_id),
             );
         }
-        result.sort_by(crate::consumer_state_store::compare_dead_letter_order);
+        result.sort_by(|left, right| right.attempts.cmp(&left.attempts));
         result.truncate(limit);
         Ok(result)
     }

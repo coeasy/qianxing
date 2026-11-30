@@ -30,7 +30,9 @@ mod segmented_event_log;
 mod state_envelope;
 use audit_sync::audit_sync_prefix_len;
 use consumer_cursor::validate_consumer_cursor_advance;
-pub use consumer_state_store::{ConsumerStateStore, TransactionalConsumerStateStore};
+pub use consumer_state_store::{
+    ConsumerStateStore, TransactionalConsumerStateStore, MAX_DEAD_LETTER_READ_LIMIT,
+};
 pub use control_queue::ControlCommandQueueBackend;
 use event_log_rules::validate_event_log_name as validate_segment_name;
 use event_log_rules::{validate_event_log, validate_event_log_name};
