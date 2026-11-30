@@ -90,7 +90,7 @@ bool valid_base_url(const std::string& value, bool& is_https) {
 
 std::size_t receive_body(char* data, std::size_t size, std::size_t count, void* context) noexcept {
     auto* buffer = static_cast<ResponseBuffer*>(context);
-    if (size != 0 && count > std::numeric_limits<std::size_t>::max() / size) {
+    if (size != 0 && count > (std::numeric_limits<std::size_t>::max)() / size) {
         buffer->exceeded_limit = true;
         return 0;
     }
@@ -132,7 +132,7 @@ struct CurlTransportState {
         if (options.timeout_ms <= 0 || options.connect_timeout_ms <= 0 ||
             options.connect_timeout_ms > options.timeout_ms || options.max_response_bytes == 0 ||
             static_cast<std::uintmax_t>(options.max_response_bytes) >
-                static_cast<std::uintmax_t>(std::numeric_limits<curl_off_t>::max())) {
+                static_cast<std::uintmax_t>((std::numeric_limits<curl_off_t>::max)())) {
             throw std::invalid_argument("HTTP timeouts and response limit must be positive and bounded");
         }
         if (options.client_certificate_path.empty() != options.client_key_path.empty()) {
@@ -162,7 +162,7 @@ struct CurlTransportState {
             return transport_error("GET requests cannot include a body");
         }
         if (static_cast<std::uintmax_t>(json_body.size()) >
-            static_cast<std::uintmax_t>(std::numeric_limits<curl_off_t>::max())) {
+            static_cast<std::uintmax_t>((std::numeric_limits<curl_off_t>::max)())) {
             return transport_error("request body exceeds the supported size");
         }
 
