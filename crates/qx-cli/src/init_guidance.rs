@@ -189,6 +189,37 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
             .join(", ");
         format!("生效信号参数：{values}。未列出的 `builtin_*` 信号项不参与本策略。")
     };
+    let parameter_constraints = if kind.signal_knobs().is_empty() {
+        format!(
+            "MACD 固定 fast/slow/signal 窗口为 {}/{}/{} 根 Bar；内置信号旋钮不可修改这些窗口。",
+            MACD_WINDOWS.0, MACD_WINDOWS.1, MACD_WINDOWS.2
+        )
+    } else {
+        kind.signal_knobs()
+            .iter()
+            .map(|knob| {
+                let unit = match knob.unit() {
+                    "bars" => " 根 Bar",
+                    "bps" => " bps",
+                    _ => "",
+                };
+                let relation = knob
+                    .exclusive_less_than()
+                    .map(|other| format!("，且 < `{other}`"))
+                    .unwrap_or_default();
+                format!(
+                    "`{}` ≥ {}{}{}（默认 {}{}）",
+                    knob.field(),
+                    knob.minimum_value(),
+                    unit,
+                    relation,
+                    knob.default_value(),
+                    unit
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("；")
+    };
     let data = runtime
         .strategy
         .bars_snapshot_path
@@ -244,7 +275,7 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
     };
 
     Some(format!(
-        "- 策略：**{}**（`{}`，类别 `{}`）。\n- 数据要求：{data_scope}\n- 预热：至少 **{warmup} 根 Bar** 后才可能产生首个信号；不足时不会提前交易。\n- {parameters}\n- {data}\n- {sizing}\n- 撮合模型：`{fill_model}`。OHLCV 回测不会重建盘口队列或深度。\n- {costs}\n- {risk}\n- 空头规则：{short_policy}。\n- 策略限制：{guidance}\n- 策略只产生目标信号；费用、仓位、风险和成交由运行配置与执行模型分别决定。回测结果受数据区间、参数、成本规则、撮合模型和风控配置影响；比较策略时先固定这些输入，并以 RunManifest、RunRecord 与成交明细为准。",
+        "- 策略：**{}**（`{}`，类别 `{}`）。\n- 数据要求：{data_scope}\n- 预热：至少 **{warmup} 根 Bar** 后才可能产生首个信号；不足时不会提前交易。\n- {parameters}\n- 参数边界（不是收益建议）：{parameter_constraints}\n- {data}\n- {sizing}\n- 撮合模型：`{fill_model}`。OHLCV 回测不会重建盘口队列或深度。\n- {costs}\n- {risk}\n- 空头规则：{short_policy}。\n- 策略限制：{guidance}\n- 策略只产生目标信号；费用、仓位、风险和成交由运行配置与执行模型分别决定。回测结果受数据区间、参数、成本规则、撮合模型和风控配置影响；比较策略时先固定这些输入，并以 RunManifest、RunRecord 与成交明细为准。",
         kind.description(),
         kind.name(),
         kind.research_family(),

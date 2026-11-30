@@ -318,6 +318,38 @@ fn two_leg_builtin_strategies_are_refused_with_the_real_entry() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+#[test]
+fn generated_strategy_readme_explains_parameter_bounds_and_fixed_windows() {
+    for (strategy, expected) in [
+        (
+            "sma_cross",
+            "`fast_window` ≥ 1 根 Bar，且 < `slow_window`（默认 5 根 Bar）",
+        ),
+        ("macd", "MACD 固定 fast/slow/signal 窗口为 12/26/9 根 Bar"),
+    ] {
+        let root = temp_case_dir(&format!("strategy-parameter-guidance-{strategy}"));
+        let runtime = root.join("runtime.json").to_string_lossy().into_owned();
+        let args = init_args(&runtime, "builtin", Some(strategy));
+        let (code, output) = qx_cli(&args);
+        assert_eq!(
+            code,
+            Some(0),
+            "init --strategy {strategy} failed:\n{output}"
+        );
+        let readme = std::fs::read_to_string(root.join("README.qianxing.md"))
+            .expect("README with strategy guidance should be generated");
+        assert!(
+            readme.contains("参数边界（不是收益建议）"),
+            "README must distinguish valid input bounds from profitability advice:\n{readme}"
+        );
+        assert!(
+            readme.contains(expected),
+            "README does not explain {strategy} parameter constraints:\n{readme}"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
 fn count_files(dir: &Path) -> usize {
     let mut stack = vec![dir.to_path_buf()];
     let mut files = 0;
