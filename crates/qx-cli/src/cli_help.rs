@@ -5,6 +5,7 @@
 //! 帮助里出现派发不了的入口、或存在不写进帮助的能力，都判红。
 //! 约定：每条入口独占一行，行内不使用英文逗号，说明行缩进六空格。
 
+use qx_strategy::builtin_signal::{BuiltinSignalKnob, MACD_WINDOWS};
 use qx_strategy::BuiltinStrategyKind;
 
 use crate::cli_args::{BacktestCommand, Command};
@@ -403,6 +404,24 @@ pub(crate) fn builtin_strategy_catalog_document() -> serde_json::Value {
                 "backtest_entries": backtest_entries,
                 "requires_reference_leg": kind.needs_reference_leg(),
                 "signal_knobs": kind.signal_knobs().iter().map(|knob| knob.field()).collect::<Vec<_>>(),
+                "signal_parameters": kind.signal_knobs().iter().map(|knob| serde_json::json!({
+                    "name": knob.field(),
+                    "config_key": knob.config_key(),
+                    "default": knob.default_value(),
+                    "minimum_inclusive": knob.minimum_value(),
+                    "unit": knob.unit(),
+                    "exclusive_less_than": knob.exclusive_less_than(),
+                })).collect::<Vec<_>>(),
+                "fixed_signal_parameters": if kind == BuiltinStrategyKind::Macd {
+                    serde_json::json!({
+                        "fast_window": MACD_WINDOWS.0,
+                        "slow_window": MACD_WINDOWS.1,
+                        "signal_window": MACD_WINDOWS.2,
+                        "unit": "bars",
+                    })
+                } else {
+                    serde_json::json!({})
+                },
                 "research_guidance": {
                     "family": kind.research_family(),
                     "data_scope": if kind.needs_reference_leg() { "aligned_two_instrument_ohlcv" } else { "single_instrument_ohlcv" },

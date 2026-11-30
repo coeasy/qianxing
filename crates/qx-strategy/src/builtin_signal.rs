@@ -50,6 +50,46 @@ impl BuiltinSignalKnob {
             Self::ThresholdBps => "threshold_bps",
         }
     }
+
+    /// Default used by [`crate::BuiltinStrategyConfig`] when this signal knob is omitted.
+    ///
+    /// Keeping defaults beside the authoritative knob table lets the CLI catalog expose the
+    /// values a new project will actually use instead of duplicating them in presentation code.
+    pub const fn default_value(self) -> i128 {
+        match self {
+            Self::FastWindow => 5,
+            Self::SlowWindow => 20,
+            Self::Period => 14,
+            Self::ThresholdBps => 100,
+        }
+    }
+
+    /// Inclusive lower bound enforced by strategy/runtime validation.
+    pub const fn minimum_value(self) -> i128 {
+        match self {
+            Self::FastWindow | Self::SlowWindow => 1,
+            Self::Period => 2,
+            Self::ThresholdBps => 0,
+        }
+    }
+
+    /// Unit exposed to strategy catalog consumers.
+    pub const fn unit(self) -> &'static str {
+        match self {
+            Self::FastWindow | Self::SlowWindow | Self::Period => "bars",
+            Self::ThresholdBps => "bps",
+        }
+    }
+
+    /// Optional relational constraint enforced in addition to the minimum value.
+    pub const fn exclusive_less_than(self) -> Option<&'static str> {
+        match self {
+            Self::FastWindow => Some("slow_window"),
+            Self::SlowWindow => None,
+            Self::Period => None,
+            Self::ThresholdBps => None,
+        }
+    }
 }
 
 /// Provenance for the built-in signal knobs declared for one strategy run.
