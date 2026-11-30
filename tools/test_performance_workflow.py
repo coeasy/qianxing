@@ -90,6 +90,25 @@ class PerformanceWorkflowTests(unittest.TestCase):
         self.assertIn('--target-dir "$CARGO_TARGET_DIR"', baseline_step)
         self.assertIn('--target-dir "$CARGO_TARGET_DIR"', candidate_benchmark)
 
+    def test_linux_container_installs_benchmark_dependencies_over_https(self) -> None:
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        start = workflow.index(
+            "- name: Measure frozen real-data backtest under Linux resource quotas"
+        )
+        end = workflow.index("- name: Measure candidate end-to-end and kernel performance", start)
+        step = workflow[start:end]
+
+        self.assertIn('sed -i "s|http://|https://|g" /etc/apt/sources.list.d/ubuntu.sources', step)
+        self.assertIn(
+            "source=/etc/ssl/certs/ca-certificates.crt,target=/etc/ssl/certs/ca-certificates.crt,readonly",
+            step,
+        )
+        self.assertIn("apt-get update", step)
+        self.assertIn(
+            "apt-get install -y --no-install-recommends python3 python3-psutil",
+            step,
+        )
+
     def test_regression_gate_runs_only_when_measured_inputs_changed(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
         detection = workflow.index(

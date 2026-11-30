@@ -971,6 +971,34 @@ fn credibility_panel_surfaces_trust_signals_and_flags_uncomputed_fields() {
 }
 
 #[test]
+fn credibility_panel_surfaces_actual_provider_failover_lineage() {
+    let mut summary = sample_summary();
+    summary["dataset_quality"] = serde_json::json!({
+        "manifest_fingerprint": "quality-fingerprint",
+        "quality_report": {
+            "row_count": 3,
+            "missing_intervals": 0,
+            "duplicate_rows": 0,
+            "out_of_order_rows": 0
+        },
+        "manifest": {
+            "source_lineage": {
+                "primary_source": "backup-provider",
+                "attempted_sources": ["primary-provider", "backup-provider"]
+            }
+        }
+    });
+    let html = render(&summary, &sample_equity(), &sample_fills());
+    assert!(html.contains("来源尝试 primary-provider → backup-provider"));
+
+    summary["dataset_quality"]["manifest"]["source_lineage"] = serde_json::json!({
+        "primary_source": "legacy-provider"
+    });
+    let legacy_html = render(&summary, &sample_equity(), &sample_fills());
+    assert!(legacy_html.contains("数据源 legacy-provider"));
+}
+
+#[test]
 fn year_month_maps_epoch_ms_to_calendar_month() {
     assert_eq!(year_month(0), (1970, 1));
     // 1_700_000_000_000 ms = 2023-11-14 UTC。

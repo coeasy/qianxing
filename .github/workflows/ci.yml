@@ -408,11 +408,13 @@ jobs:
             --env CONTAINER_RUNTIME=docker \
             --env "CONTAINER_IMAGE=$image@$image_id" \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/workspace" \
+            --mount "type=bind,source=/etc/ssl/certs/ca-certificates.crt,target=/etc/ssl/certs/ca-certificates.crt,readonly" \
             --workdir /workspace \
             "$image" \
             bash -euc '
+              sed -i "s|http://|https://|g" /etc/apt/sources.list.d/ubuntu.sources
               apt-get update
-              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-psutil ca-certificates
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-psutil
               python3 benchmarks/run_real_data_backtest.py \
                 --binary target/release/qx-cli \
                 --bars maturity/fixtures/binance-btcusdt-spot-15m-180d-2026-11-11.json \
