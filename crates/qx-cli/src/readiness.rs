@@ -438,10 +438,13 @@ pub(crate) fn worker_credentials_ready(
         return Ok(non_empty_env(&credentials.api_key) && non_empty_env(&credentials.secret));
     }
     if let Some(credentials) = worker.credential_files.as_ref() {
-        return Ok(
-            resolve_runtime_relative_path(runtime_config_path, &credentials.api_key).is_file()
-                && resolve_runtime_relative_path(runtime_config_path, &credentials.secret)
-                    .is_file(),
+        return credential_file_ready(runtime_config_path, &credentials.api_key).and_then(
+            |api_key_ready| {
+                if !api_key_ready {
+                    return Ok(false);
+                }
+                credential_file_ready(runtime_config_path, &credentials.secret)
+            },
         );
     }
     let Some(endpoint) = worker.endpoint.as_deref() else {
@@ -481,6 +484,22 @@ pub(crate) fn worker_credentials_ready(
             .is_none_or(non_empty_env)
     };
     Ok(env_value("api_key") && env_value("secret") && optional_env_value("password"))
+}
+
+/// Match the Binance credential loader's file contract without returning secret material.
+/// Readiness must reject files that exist but cannot be consumed by the actual adapter.
+fn credential_file_ready(runtime_config_path: &Path, configured: &str) -> Result<bool, String> {
+    let path = resolve_runtime_relative_path(runtime_config_path, configured);
+    let mut bytes = std::fs::read(&path)
+        .map_err(|error| format!("读取凭据文件失败 {}: {error}", path.display()))?;
+    let ready = std::str::from_utf8(&bytes).is_ok_and(|value| {
+        let value = value.trim();
+        !value.is_empty() && !value.chars().any(char::is_control)
+    });
+    // Credentials are only inspected for readiness. Clear the temporary byte buffer before
+    // returning, and never include its contents in diagnostics.
+    bytes.fill(0);
+    Ok(ready)
 }
 
 #[cfg(test)]

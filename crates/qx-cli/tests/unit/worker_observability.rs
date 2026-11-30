@@ -281,6 +281,53 @@ fn ccxt_private_worker_reads_credentials_from_endpoint_config() {
 }
 
 #[test]
+fn credential_file_readiness_rejects_empty_multiline_and_non_utf8_files() {
+    let root = std::env::temp_dir().join(format!(
+        "qianxing-cli-credential-file-readiness-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    let config_path = root.join("runtime.json");
+    let api_key_path = root.join("api-key");
+    let secret_path = root.join("secret");
+    std::fs::write(&api_key_path, b"\n  ").unwrap();
+    std::fs::write(&secret_path, b"secret-value").unwrap();
+    let worker = WorkerConfig {
+        id: "binance-private".into(),
+        role: WorkerRole::Execution,
+        enabled: true,
+        account_id: Some("main".into()),
+        venue_id: Some("binance".into()),
+        endpoint: None,
+        symbols: Vec::new(),
+        settlement_currency: Some("USDT".into()),
+        credential_env: None,
+        credential_files: Some(qx_runtime::CredentialFiles {
+            api_key: api_key_path.to_string_lossy().into_owned(),
+            secret: secret_path.to_string_lossy().into_owned(),
+        }),
+        instrument_spec_path: None,
+        paper_initial_cash_raw: None,
+        max_order_notional_raw: None,
+        max_position_notional_raw: None,
+    };
+
+    assert!(!worker_credentials_ready(&config_path, &worker).unwrap());
+    std::fs::write(&api_key_path, b"api-key\nsecond-line").unwrap();
+    assert!(!worker_credentials_ready(&config_path, &worker).unwrap());
+    std::fs::write(&api_key_path, [0xff, 0xfe]).unwrap();
+    assert!(!worker_credentials_ready(&config_path, &worker).unwrap());
+    std::fs::write(&api_key_path, b" api-key\n").unwrap();
+    assert!(worker_credentials_ready(&config_path, &worker).unwrap());
+
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn paper_initial_cash_is_idempotent_and_replayed_into_ledger() {
     let root = std::env::temp_dir().join(format!(
         "qianxing-cli-paper-cash-{}-{}",
