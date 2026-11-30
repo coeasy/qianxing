@@ -7,7 +7,30 @@
 
 持久 Strategy Worker 的外部进程需要配置 `strategy_artifact_sha256` 固定可执行文件身份，并在每次请求中读取 `strategy_checkpoint`、在响应中回传更新后的 checkpoint；无状态策略也回传空 `strategy_state`。C++ JSONL 示例包含这一往返。单次本地进程调用仍可处理没有 checkpoint 的旧版输入。
 
-`include/qianxing_app.hpp` 提供共享应用 API 的轻量 C++17 客户端，可调用数据校验、Bar/多腿 Bar/Tick/OrderBook、多账户批量回测与 OKX/Binance/Bitget 联合账户回测、单账户活动查询、产物复核、运行对比、参数实验，以及 Paper/Live 控制命令。联合账户回测会保留各账户独立账簿并汇总结果，不跨账户净额；Tick/OrderBook 与多腿 JSON 可携带标准化产品规格和适用的订单策略。客户端把版本化请求交给相同的 Rust 路由，不在 C++ 重做撮合、风险或账簿。HTTP transport 由集成方实现，并负责 TLS、鉴权、超时和连接复用；Live 控制要求服务启用 Operator 授权。
+`include/qianxing_app.hpp` 提供共享应用 API 的轻量 C++17 客户端，可调用数据校验、Bar/多腿 Bar/Tick/OrderBook、多账户批量回测与 OKX/Binance/Bitget 联合账户回测、单账户活动查询、产物复核、运行对比、参数实验，以及 Paper/Live 控制命令。联合账户回测会保留各账户独立账簿并汇总结果，不跨账户净额；Tick/OrderBook 与多腿 JSON 可携带标准化产品规格和适用的订单策略。客户端把版本化请求交给相同的 Rust 路由，不在 C++ 重做撮合、风险或账簿。可选 `Qianxing::CurlTransport` 提供同步 HTTPS/HTTP GET/POST、证书校验、Bearer 或 mTLS、连接复用、超时和响应体上限；它不自动重试命令、不提供 SSE/WebSocket 或异步取消。Live 控制要求服务启用 Operator 授权。
+
+启用默认 HTTP transport 时，构建机和下游需要安装 libcurl 开发包；未找到 libcurl 时，header-only `Qianxing::StrategySDK` 仍可独立构建。配置 `QX_BUILD_CURL_TRANSPORT=ON`（默认值）可生成并安装 `Qianxing::CurlTransport`：
+
+```cmake
+find_package(QianxingStrategySDK CONFIG REQUIRED)
+add_executable(my_qianxing_app main.cpp)
+target_link_libraries(my_qianxing_app PRIVATE Qianxing::CurlTransport)
+```
+
+```cpp
+#include <qianxing_curl_transport.hpp>
+
+qianxing::CurlAppTransportOptions options;
+options.base_url = "https://127.0.0.1:5666";
+// Load bearer credentials from the deployment's secret store when required.
+options.timeout_ms = 30000;
+options.connect_timeout_ms = 5000;
+auto transport = qianxing::make_curl_app_transport(std::move(options));
+qianxing::AppClient app(std::move(transport));
+auto response = app.application_capabilities();
+```
+
+HTTPS 的 CA/主机名校验始终启用；Bearer 凭据不能通过明文 HTTP 发送。私有 CA 可设置 `ca_bundle_path`，mTLS 可成对设置 PEM `client_certificate_path` 与 `client_key_path`。传输错误返回 `status == 0` 和诊断文本，服务端非 2xx 状态原样返回；调用方应检查 `AppResponse::ok()`。同步请求串行复用连接；命令不会隐式重试，避免超时后重复提交。实时事件应通过服务已有的分页事件接口轮询；C++ 内置传输不模拟 SSE/WS 流。
 
 `AppClient::get_account_activity(account_id, venue_id, after, before, limit, run_id, strategy_id)` 返回单账户活动报告 JSON。账户与 venue 必须同时给出；`after`/`before` 是互斥排他游标；事件页覆盖该账户保留的投影日志，不表示交易所完整历史。可选 `run_id`/`strategy_id` 按事件上下文精确筛选，也可与订单身份筛选组合。C++ client 会对 query 参数做百分号编码，并在发送前拒绝两种游标同时使用、空过滤值或越界的 `limit`。
 
@@ -65,7 +88,7 @@ int main() {
 }
 ```
 
-这一步只验证已安装 SDK 的头文件和 CMake 导出目标。要通过 `AppClient` 访问服务，应用还需传入实现 `AppTransport` 的 HTTP 客户端，并负责 TLS、鉴权、超时和连接复用；SDK 不会伪造网络响应或隐式连接服务。CI 的独立消费工程还会检查 `AppClient` 的版本化请求路由。
+这一步验证已安装 SDK 的头文件和 CMake 导出目标。启用并找到 libcurl 时，独立消费工程也会链接 `Qianxing::CurlTransport`；没有该依赖时，应用仍可传入自己实现的 `AppTransport`。SDK 不会伪造网络响应或隐式连接服务。CI 的独立消费工程还会检查 `AppClient` 的版本化请求路由。
 
 C ABI v2 的 `qx_order_intent` 与旧 `qx_strategy_vtable` 布局保持稳定。订单状态 callback 可继续导出 `qx_strategy_on_order_status_v1` 接收版本化 JSON；新插件可导出 `qx_strategy_on_order_status_v2` 接收 typed `qx_strategy_order_status_update_v2`。成交策略回调可选导出 `qx_strategy_on_fill_update_v2` 接收 `StrategyFillUpdateV2` JSON，其中包含 schema v2、成交 `ts` 和 EventLog `event_seq`，用于识别重复成交投递。账户与持仓回调可选导出 `qx_strategy_on_account_update_v1`，接收 `StrategyAccountUpdateV1` 的完整余额或持仓快照及 EventLog `event_seq`；快照只读，不直接修改 Rust ledger。Rust 动态宿主分别探测这些符号；缺少 fill V2 时将更新投影到旧 vtable fill callback，缺少订单状态或账户回调时保留旧插件行为。更新中的字符串和 exact amount 指针由宿主持有，只在 callback 返回前有效；数量、价格以带 scale 的 128-bit coefficient 表达。需要显式下发衍生品订单政策的插件可额外导出 `qx_strategy_get_order_policy_v1`；字段格式和默认行为见 [`c-strategy-order-policy-v1.json`](../schemas/c-strategy-order-policy-v1.json)。不导出可选符号的旧插件继续使用原有默认行为。
 

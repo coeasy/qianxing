@@ -1334,9 +1334,22 @@ jobs:
           python-version: "3.12"
       - name: Install C++ JSON dependency
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev
+        run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev libcurl4-openssl-dev
+      - name: Install C++ HTTP dependency on Windows
+        if: runner.os == 'Windows'
+        run: vcpkg install curl:x64-windows
+      - name: Install C++ HTTP dependency on macOS
+        if: runner.os == 'macOS'
+        run: brew install curl
       - name: Configure C++ SDK
-        run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release -DQX_BUILD_JSONL_EXAMPLE=ON
+        if: runner.os == 'Windows'
+        run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release -DQX_BUILD_JSONL_EXAMPLE=ON -DQX_REQUIRE_CURL_TRANSPORT=ON -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows
+      - name: Configure C++ SDK
+        if: runner.os == 'macOS'
+        run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release -DQX_BUILD_JSONL_EXAMPLE=ON -DQX_REQUIRE_CURL_TRANSPORT=ON -DCURL_ROOT="$(brew --prefix curl)"
+      - name: Configure C++ SDK
+        if: runner.os == 'Linux'
+        run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release -DQX_BUILD_JSONL_EXAMPLE=ON -DQX_REQUIRE_CURL_TRANSPORT=ON
       - name: Build C++ SDK smoke
         run: cmake --build build/cpp --config Release --parallel
       - name: Run C++ SDK contract tests
@@ -1346,8 +1359,15 @@ jobs:
         run: |
           set -euo pipefail
           cmake --install build/cpp --prefix "$PWD/build/cpp-sdk-install"
+          consumer_args=()
+          if [[ "${RUNNER_OS}" == "Windows" ]]; then
+            consumer_args+=("-DCMAKE_TOOLCHAIN_FILE=${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake")
+            consumer_args+=("-DVCPKG_TARGET_TRIPLET=x64-windows")
+          elif [[ "${RUNNER_OS}" == "macOS" ]]; then
+            consumer_args+=("-DCURL_ROOT=$(brew --prefix curl)")
+          fi
           cmake -S cpp/tests/consumer -B build/cpp-consumer \
-            -DCMAKE_PREFIX_PATH="$PWD/build/cpp-sdk-install"
+            -DCMAKE_PREFIX_PATH="$PWD/build/cpp-sdk-install" "${consumer_args[@]}"
           cmake --build build/cpp-consumer --config Release --parallel
           ctest --test-dir build/cpp-consumer -C Release --output-on-failure
       - name: Locate built binaries
