@@ -14881,6 +14881,7 @@ def consumer_state_store_shared_validation_check() -> None:
         "validate_commit_processed_request",
         "validate_append_dead_letter_request",
         "validate_dead_letters_request",
+        "validate_dead_letters_for_event_request",
         "validate_commit_processed_with_projection_request",
         "validate_append_dead_letter_and_commit_request",
         "validate_load_projection_request",
@@ -14907,7 +14908,8 @@ def consumer_state_store_shared_validation_check() -> None:
         f"未接线方法 {missing_calls or '无'}；共享默认规则齐全 {'是' if shared_defaults else '否'}",
     )
     dead_letter_order = (
-        "pub(crate) const DEAD_LETTER_ORDER_BY: &str = \"attempts, event_id\";" in shared
+        "pub(crate) const DEAD_LETTER_ORDER_BY: &str = \"CAST(attempts AS NUMERIC), event_id\";"
+        in shared
         and "(left.attempts, &left.event_id).cmp(&(right.attempts, &right.event_id))"
         in shared
         and "compare_dead_letter_order" in backends["file"]
@@ -14918,6 +14920,25 @@ def consumer_state_store_shared_validation_check() -> None:
         dead_letter_order,
         "文件、SQLite、PostgreSQL 的 dead-letter 列表按 attempts/event_id 使用同一页序",
         "dead-letter 排序重新按后端分叉",
+    )
+    dead_letter_reads = (
+        "pub const MAX_DEAD_LETTER_READ_LIMIT: usize = 10_000;" in shared
+        and "validate_dead_letter_read_limit(limit)" in shared
+        and all("fn dead_letters_for_event(" in source for source in backends.values())
+        and all(
+            "validate_dead_letters_for_event_request(group_id, event_id, limit)?" in source
+            for source in backends.values()
+        )
+        and "i64::try_from(limit)" in backends["SQLite"]
+        and "i64::try_from(limit)" in backends["PostgreSQL"]
+        and "dead_letters_for_event(group_id, event_id, 1)" in _text_or_empty(
+            ROOT / "crates/qx-service/src/messaging_host.rs"
+        )
+    )
+    check(
+        dead_letter_reads,
+        "死信读取有共享上限，重放按事件精确读取最新尝试",
+        "死信查询缺少共享边界或重放仍读取任意宽列表",
     )
     consumer_behavior = _text_or_empty(
         ROOT / "crates/qx-storage/tests/outbox_backend_semantics.rs"

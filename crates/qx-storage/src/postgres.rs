@@ -624,15 +624,48 @@ impl ConsumerStateStore for PostgresConsumerStateStore {
         group_id: &str,
         limit: usize,
     ) -> Result<Vec<DeadLetterRecord>, StorageError> {
-        self.validate_dead_letters_request(group_id)?;
+        self.validate_dead_letters_request(group_id, limit)?;
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let limit = i64::try_from(limit)
+            .map_err(|_| StorageError::Conflict("消费者死信读取上限超出 SQL 范围".into()))?;
         let mut client = self.storage.lock_client()?;
         let sql = format!(
             "SELECT record_json FROM qx_consumer_dead_letters
              WHERE group_id = $1 ORDER BY {} LIMIT $2",
             crate::consumer_state_store::DEAD_LETTER_ORDER_BY,
         );
+        let rows = client.query(&sql, &[&group_id, &limit]).map_err(pg_error)?;
+        rows.into_iter()
+            .map(|row| {
+                let content: String = row.get(0);
+                serde_json::from_str(&content)
+                    .map_err(|error| StorageError::Io(format!("死信记录解析失败: {error}")))
+            })
+            .collect()
+    }
+
+    fn dead_letters_for_event(
+        &self,
+        group_id: &str,
+        event_id: &str,
+        limit: usize,
+    ) -> Result<Vec<DeadLetterRecord>, StorageError> {
+        self.validate_dead_letters_for_event_request(group_id, event_id, limit)?;
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let limit = i64::try_from(limit)
+            .map_err(|_| StorageError::Conflict("消费者死信读取上限超出 SQL 范围".into()))?;
+        let mut client = self.storage.lock_client()?;
+        let sql = format!(
+            "SELECT record_json FROM qx_consumer_dead_letters
+             WHERE group_id = $1 AND event_id = $2 ORDER BY {} LIMIT $3",
+            crate::consumer_state_store::DEAD_LETTER_LATEST_ATTEMPT_ORDER_BY,
+        );
         let rows = client
-            .query(&sql, &[&group_id, &(limit as i64)])
+            .query(&sql, &[&group_id, &event_id, &limit])
             .map_err(pg_error)?;
         rows.into_iter()
             .map(|row| {

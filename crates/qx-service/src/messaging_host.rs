@@ -474,13 +474,12 @@ where
     S: ConsumerStateStore,
     P: OutboxPublisher,
 {
-    let records = store
-        .dead_letters(group_id, 10_000)
+    let record = store
+        .dead_letters_for_event(group_id, event_id, 1)
         .map_err(|error| format!("读取消费者死信失败: {error:?}"))?;
-    let record = records
+    let record = record
         .into_iter()
-        .filter(|record| record.event_id == event_id)
-        .max_by_key(|record| record.attempts)
+        .next()
         .ok_or_else(|| format!("找不到 group={group_id} event_id={event_id} 的死信记录"))?;
     let mut replay = record.event;
     // Replay is a new logical delivery. The deterministic suffix makes an
