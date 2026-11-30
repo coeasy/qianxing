@@ -1799,6 +1799,7 @@ function clearResearchReport() {
   $("research-event-next").disabled = true;
   $("research-equity-plot").replaceChildren();
   $("research-position-plot").replaceChildren();
+  $("research-order-lifecycle").replaceChildren();
   $("research-artifact-metrics").replaceChildren();
   $("research-equity-legend").replaceChildren();
   $("research-equity-comparison-status").textContent = "";
@@ -1984,6 +1985,7 @@ async function loadResearchArtifactDetail(row, strategyDiagnostics = null, expli
   panel.hidden = false;
   $("research-equity-plot").replaceChildren();
   $("research-position-plot").replaceChildren();
+  $("research-order-lifecycle").replaceChildren();
   $("research-artifact-metrics").replaceChildren();
   $("research-account-detail").hidden = !preservedBatch;
   if (!preservedBatch) $("research-account-status").textContent = "";
@@ -2489,6 +2491,236 @@ function researchTimelineRows(eventRows) {
   });
 }
 
+function lifecycleTimestamp(value) {
+  if (typeof value !== "string" && typeof value !== "number" && typeof value !== "bigint") return null;
+  try {
+    const timestamp = BigInt(value);
+    return timestamp >= 0n ? timestamp : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function lifecycleTimestampText(value) {
+  const raw = String(value);
+  const formatted = tsText(raw);
+  return formatted === "—" || formatted === "Invalid Date" ? `ts ${raw}` : formatted;
+}
+
+function lifecycleEventCategory(eventName) {
+  const name = String(eventName ?? "").toLowerCase();
+  if (name.includes("reject") || name.includes("reconcile_required")
+      || name.includes("reconcilerequired") || name.includes("unknown")) return "attention";
+  if (name.includes("fill")) return "filled";
+  if (name.includes("cancel")) return "cancelled";
+  if (name.includes("amend")) return "amended";
+  if (name.includes("accept")) return "accepted";
+  if (name.includes("submit")) return "submitted";
+  if (name.includes("reconcile")) return "reconciled";
+  return "other";
+}
+
+function lifecycleCategoryPriority(category) {
+  return ({ attention: 7, filled: 6, cancelled: 5, amended: 4, accepted: 3, submitted: 2, reconciled: 1, other: 0 })[category] ?? 0;
+}
+
+function buildOrderLifecycleModel(rows, maxOrders = 12) {
+  const groups = new Map();
+  let unlinkedEvents = 0;
+  let invalidTimestampEvents = 0;
+  for (const [index, row] of rows.entries()) {
+    const orderId = String(row.order_id ?? "").trim();
+    if (!orderId || orderId === "—") {
+      unlinkedEvents += 1;
+      continue;
+    }
+    const timestamp = lifecycleTimestamp(row.ts);
+    if (timestamp === null) {
+      invalidTimestampEvents += 1;
+      continue;
+    }
+    const accountId = String(row.account_id ?? "—");
+    const key = `${accountId}\u0000${orderId}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = { account_id: accountId, order_id: orderId, key, events: [] };
+      groups.set(key, group);
+    }
+    let seq;
+    try {
+      seq = BigInt(row.seq);
+    } catch (_) {
+      seq = BigInt(index + 1);
+    }
+    group.events.push({
+      account_id: accountId,
+      order_id: orderId,
+      event: String(row.event ?? "unknown"),
+      seq,
+      timestamp,
+      stable_index: index,
+      category: lifecycleEventCategory(row.event),
+    });
+  }
+
+  const compareEvent = (left, right) => left.timestamp < right.timestamp ? -1
+    : left.timestamp > right.timestamp ? 1
+      : left.seq < right.seq ? -1
+        : left.seq > right.seq ? 1
+          : left.stable_index - right.stable_index;
+  const sortedGroups = [...groups.values()].map((group) => {
+    group.events.sort(compareEvent);
+    group.first_timestamp = group.events[0].timestamp;
+    group.last_timestamp = group.events[group.events.length - 1].timestamp;
+    return group;
+  }).sort((left, right) => left.last_timestamp > right.last_timestamp ? -1
+    : left.last_timestamp < right.last_timestamp ? 1
+      : left.key.localeCompare(right.key));
+
+  const limit = Number.isFinite(maxOrders) ? Math.max(1, Math.min(100, Math.trunc(maxOrders))) : 12;
+  const visibleGroups = sortedGroups.slice(0, limit);
+  visibleGroups.sort((left, right) => left.first_timestamp < right.first_timestamp ? -1
+    : left.first_timestamp > right.first_timestamp ? 1
+      : left.key.localeCompare(right.key));
+  const visibleEvents = visibleGroups.flatMap((group) => group.events).sort(compareEvent);
+  const firstTimestamp = visibleEvents[0]?.timestamp ?? null;
+  const lastTimestamp = visibleEvents[visibleEvents.length - 1]?.timestamp ?? null;
+  const sequenceAxis = firstTimestamp !== null && firstTimestamp === lastTimestamp;
+  const sequencePositions = new Map(visibleEvents.map((event, index) => [
+    `${event.stable_index}:${event.seq}`,
+    visibleEvents.length <= 1 ? 50 : index * 100 / (visibleEvents.length - 1),
+  ]));
+
+  const lanes = visibleGroups.map((group) => {
+    let markers;
+    if (sequenceAxis) {
+      markers = group.events.map((event) => ({
+        position_pct: sequencePositions.get(`${event.stable_index}:${event.seq}`) ?? 50,
+        events: [event],
+        category: event.category,
+      }));
+    } else {
+      const byTimestamp = new Map();
+      for (const event of group.events) {
+        const timestampKey = event.timestamp.toString();
+        const marker = byTimestamp.get(timestampKey) ?? { timestamp: event.timestamp, events: [], category: "other" };
+        marker.events.push(event);
+        marker.category = marker.events.reduce((current, item) => (
+          lifecycleCategoryPriority(item.category) > lifecycleCategoryPriority(current) ? item.category : current
+        ), marker.category);
+        byTimestamp.set(timestampKey, marker);
+      }
+      const span = lastTimestamp - firstTimestamp;
+      markers = [...byTimestamp.values()].map((marker) => ({
+        ...marker,
+        position_pct: span === 0n ? 50 : Number((marker.timestamp - firstTimestamp) * 10000n / span) / 100,
+      }));
+    }
+    return { account_id: group.account_id, order_id: group.order_id, markers };
+  });
+  return {
+    lanes,
+    total_order_groups: groups.size,
+    hidden_order_groups: Math.max(0, groups.size - visibleGroups.length),
+    unlinked_events: unlinkedEvents,
+    invalid_timestamp_events: invalidTimestampEvents,
+    sequence_axis: sequenceAxis,
+    sequence_start: visibleEvents.reduce((min, event) => event.seq < min ? event.seq : min, visibleEvents[0]?.seq ?? 0n),
+    sequence_end: visibleEvents.reduce((max, event) => event.seq > max ? event.seq : max, visibleEvents[0]?.seq ?? 0n),
+    start_timestamp: firstTimestamp,
+    end_timestamp: lastTimestamp,
+  };
+}
+
+function renderOrderLifecycle(rows) {
+  const host = $("research-order-lifecycle");
+  host.replaceChildren();
+  const model = buildOrderLifecycleModel(rows);
+  const summary = document.createElement("p");
+  summary.className = "order-lifecycle-summary";
+  summary.setAttribute("aria-live", "polite");
+  if (model.lanes.length === 0) {
+    summary.textContent = `本页没有可绘制的订单事件。无订单身份 ${model.unlinked_events} 条；时间无效 ${model.invalid_timestamp_events} 条。全部事件仍保留在下方明细表。`;
+    host.append(summary);
+    return;
+  }
+  const startText = lifecycleTimestampText(model.start_timestamp);
+  const endText = lifecycleTimestampText(model.end_timestamp);
+  const axisStart = model.sequence_axis ? `seq ${model.sequence_start}`
+    : startText;
+  const axisEnd = model.sequence_axis ? `seq ${model.sequence_end}`
+    : endText;
+  const hiddenText = model.hidden_order_groups ? `；另有 ${model.hidden_order_groups} 个订单未画入图中` : "";
+  const unlinkedText = model.unlinked_events ? `；${model.unlinked_events} 条事件没有明确订单身份` : "";
+  const invalidText = model.invalid_timestamp_events ? `；${model.invalid_timestamp_events} 条订单事件的时间无效` : "";
+  summary.textContent = `${model.lanes.length}/${model.total_order_groups} 个订单组 · ${model.sequence_axis ? "所有可见事件同一业务时间，横轴按事件序号排列" : "横轴按事件业务时间排列"}${hiddenText}${unlinkedText}${invalidText}。图表仅表示当前事件页；未关联事件不推断归属。`;
+  host.append(summary);
+
+  const axis = document.createElement("div");
+  axis.className = "order-lifecycle-axis";
+  const axisCaption = document.createElement("span");
+  axisCaption.textContent = "账户 / 订单";
+  const axisTrack = document.createElement("div");
+  axisTrack.className = "order-lifecycle-axis-track";
+  const axisDirection = model.sequence_axis ? "事件序号 →" : "业务时间 →";
+  for (const text of [axisStart, axisDirection, axisEnd]) {
+    const label = document.createElement("span");
+    label.textContent = text;
+    axisTrack.append(label);
+  }
+  axis.append(axisCaption, axisTrack);
+  host.append(axis);
+
+  const filter = $("research-timeline-filter");
+  for (const lane of model.lanes) {
+    const row = document.createElement("div");
+    row.className = "order-lifecycle-lane";
+    const label = document.createElement("div");
+    label.className = "order-lifecycle-label";
+    label.append(document.createTextNode(`${lane.account_id} / `));
+    const order = document.createElement("code");
+    order.textContent = lane.order_id;
+    label.append(order);
+    const track = document.createElement("div");
+    track.className = "order-lifecycle-track";
+    for (const marker of lane.markers) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "order-lifecycle-marker";
+      button.dataset.kind = marker.category;
+      button.style.left = `${Math.max(0, Math.min(100, marker.position_pct))}%`;
+      if (marker.events.length > 1) button.textContent = String(marker.events.length);
+      const detail = marker.events.map((event) => `${event.event} · seq ${event.seq} · ${lifecycleTimestampText(event.timestamp)}`).join("\n");
+      button.title = `${lane.account_id} / ${lane.order_id}\n${detail}\n点击筛选该订单事件`;
+      button.setAttribute("aria-label", `${lane.account_id} / 订单 ${lane.order_id}：${detail.replaceAll("\n", "；")}。点击筛选该订单事件`);
+      button.addEventListener("click", () => {
+        filter.value = lane.order_id;
+        filter.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      track.append(button);
+    }
+    row.append(label, track);
+    host.append(row);
+  }
+
+  const legend = document.createElement("div");
+  legend.className = "order-lifecycle-legend";
+  const colors = {
+    submitted: "#2563eb", accepted: "#16836b", filled: "#18815c", cancelled: "#c17c16",
+    amended: "#8959a8", reconciled: "#087e8b", attention: "#c65353", other: "#667085",
+  };
+  for (const [kind, label] of [
+    ["submitted", "提交"], ["accepted", "受理"], ["filled", "成交"], ["cancelled", "撤单"],
+    ["amended", "改单"], ["reconciled", "已对账"], ["attention", "拒绝 / 待处理"], ["other", "其他"],
+  ]) {
+    const item = document.createElement("span");
+    item.style.setProperty("--legend-color", colors[kind]);
+    item.textContent = label;
+    legend.append(item);
+  }
+  host.append(legend);
+}
+
 function renderResearchEventPage(view) {
   const events = view.events ?? {};
   const eventRows = events.rows ?? [];
@@ -2569,6 +2801,7 @@ function renderResearchTimeline(rows, { tableId = "research-timeline-table", fil
   const filter = $(filterId);
   const count = $(countId);
   renderResearchObjectTable(id, rows, ["account_id", "seq", "ts", "priority", "event", "market_instrument", "linked_markets", "linked_market_bars", "strategy_id", "signal_id", "order_id", "cashflow_kind", "cashflow_currency", "cashflow_amount_raw", "signal_confidence", "intent_count", "expires_at", "risk_instrument", "risk_outcome", "risk_rule_version", "risk_violations", "projected_position_raw", "projected_margin_raw", "reference_price_raw", "visible_bar_ts", "close_raw", "bar_relation", "bar_context_status"]);
+  if (id === "research-timeline-table") renderOrderLifecycle(rows);
   const rendered = [...$(id).tBodies[0].rows];
   for (const row of rendered) row.dataset.search = row.textContent.toLocaleLowerCase();
   const applyFilter = () => {

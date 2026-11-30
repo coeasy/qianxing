@@ -267,6 +267,34 @@ tbody tr:last-child td { border-bottom: none; }
 .research-curve-toggle { padding: 2px 0; border: 0; background: transparent; color: var(--curve-color); font: 12px/1.5 var(--mono); overflow-wrap: anywhere; text-align: left; cursor: pointer; }
 .research-curve-toggle::before { content: "━ "; }
 .research-curve-toggle[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.order-lifecycle { margin: 12px 0; padding: 10px; overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.order-lifecycle-summary { margin: 0 0 10px; color: var(--muted); font-size: 12px; }
+.order-lifecycle-axis,
+.order-lifecycle-lane { display: grid; grid-template-columns: minmax(120px, 190px) minmax(260px, 1fr); gap: 10px; align-items: center; }
+.order-lifecycle-axis { margin-bottom: 4px; color: var(--muted); font: 11px/1.4 var(--mono); }
+.order-lifecycle-axis-track { display: flex; justify-content: space-between; gap: 8px; overflow: hidden; }
+.order-lifecycle-axis-track span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-lifecycle-lane { min-height: 40px; border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent); }
+.order-lifecycle-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-lifecycle-label code { display: block; overflow: hidden; text-overflow: ellipsis; }
+.order-lifecycle-track { position: relative; height: 30px; min-width: 260px; }
+.order-lifecycle-track::before { position: absolute; top: 14px; right: 0; left: 0; height: 2px; background: var(--border); content: ""; }
+.order-lifecycle-marker { position: absolute; top: 5px; z-index: 1; display: grid; width: 20px; height: 20px; padding: 0; transform: translateX(-50%); place-items: center; border: 2px solid var(--surface); border-radius: 50%; background: #667085; color: white; font: 700 9px/1 var(--mono); cursor: pointer; }
+.order-lifecycle-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.order-lifecycle-marker[data-kind="submitted"] { background: #2563eb; }
+.order-lifecycle-marker[data-kind="accepted"] { background: #16836b; }
+.order-lifecycle-marker[data-kind="filled"] { background: #18815c; }
+.order-lifecycle-marker[data-kind="cancelled"] { background: #c17c16; }
+.order-lifecycle-marker[data-kind="amended"] { background: #8959a8; }
+.order-lifecycle-marker[data-kind="attention"] { background: #c65353; }
+.order-lifecycle-marker[data-kind="reconciled"] { background: #087e8b; }
+.order-lifecycle-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 10px; color: var(--muted); font-size: 11px; }
+.order-lifecycle-legend span::before { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 50%; background: var(--legend-color); content: ""; }
+@media (max-width: 760px) {
+  .order-lifecycle-axis,
+  .order-lifecycle-lane { grid-template-columns: minmax(86px, 112px) minmax(200px, 1fr); gap: 6px; }
+  .order-lifecycle-track { min-width: 200px; }
+}
 .research-tablewrap { max-height: 420px; }
 #card-research-report tbody tr[tabindex] { cursor: pointer; }
 #card-research-report tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
