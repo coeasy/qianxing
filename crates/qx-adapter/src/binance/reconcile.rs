@@ -6,6 +6,9 @@
 
 use super::*;
 
+const BINANCE_HISTORY_PAGE_SIZE: usize = 1_000;
+const BINANCE_MAX_RECONCILE_PAGES: usize = 1_000;
+
 impl BinanceSpotVenue {
     pub fn fetch_remote_snapshot(&mut self) -> QxResult<Vec<VenueOrderSnapshot>> {
         qx_zhenlu::venue_capabilities::BINANCE_SPOT_VENUE_CAPABILITIES.require_query()?;
@@ -28,12 +31,13 @@ impl BinanceSpotVenue {
             )?;
             wires = parse_success(response, "openOrders")?;
         } else {
+            let mut pages_fetched = 0_usize;
             for symbol in symbols {
                 let mut next_order_id: Option<u64> = None;
                 let mut previous_last_order_id: Option<u64> = None;
                 loop {
                     let mut parameters = BTreeMap::new();
-                    parameters.insert("limit".into(), "1000".into());
+                    parameters.insert("limit".into(), BINANCE_HISTORY_PAGE_SIZE.to_string());
                     parameters.insert("symbol".into(), symbol.clone());
                     if let Some(order_id) = next_order_id {
                         parameters.insert("orderId".into(), order_id.to_string());
@@ -49,23 +53,21 @@ impl BinanceSpotVenue {
                     let page_len = page.len();
                     let last_order_id = page.last().map(|order| order.order_id);
                     wires.append(&mut page);
-                    if page_len < 1_000 {
+                    pages_fetched += 1;
+                    let Some(next_id) = next_binance_page_id(
+                        "allOrders",
+                        "orderId",
+                        page_len,
+                        pages_fetched,
+                        BINANCE_MAX_RECONCILE_PAGES,
+                        last_order_id,
+                        previous_last_order_id,
+                    )?
+                    else {
                         break;
-                    }
-                    let last_order_id = last_order_id.ok_or_else(|| {
-                        QxError::ReconcileRequired("Binance allOrders 分页返回空 orderId".into())
-                    })?;
-                    if last_order_id == 0
-                        || previous_last_order_id.is_some_and(|previous| last_order_id <= previous)
-                    {
-                        return Err(QxError::ReconcileRequired(
-                            "Binance allOrders 分页游标未前进".into(),
-                        ));
-                    }
-                    previous_last_order_id = Some(last_order_id);
-                    next_order_id = Some(last_order_id.checked_add(1).ok_or_else(|| {
-                        QxError::ReconcileRequired("Binance orderId 分页游标溢出".into())
-                    })?);
+                    };
+                    previous_last_order_id = last_order_id;
+                    next_order_id = Some(next_id);
                 }
             }
         }
@@ -212,9 +214,10 @@ impl BinanceSpotVenue {
         let mut trades = Vec::new();
         let mut next_trade_id: Option<u64> = None;
         let mut previous_last_trade_id: Option<u64> = None;
+        let mut pages_fetched = 0_usize;
         loop {
             let mut parameters = BTreeMap::new();
-            parameters.insert("limit".into(), "1000".into());
+            parameters.insert("limit".into(), BINANCE_HISTORY_PAGE_SIZE.to_string());
             parameters.insert("orderId".into(), remote_order_id.to_string());
             parameters.insert("symbol".into(), symbol.clone());
             if let Some(trade_id) = next_trade_id {
@@ -230,23 +233,21 @@ impl BinanceSpotVenue {
             let page_len = page.len();
             let last_trade_id = page.last().map(|trade| trade.trade_id);
             trades.append(&mut page);
-            if page_len < 1_000 {
+            pages_fetched += 1;
+            let Some(next_id) = next_binance_page_id(
+                "myTrades",
+                "trade id",
+                page_len,
+                pages_fetched,
+                BINANCE_MAX_RECONCILE_PAGES,
+                last_trade_id,
+                previous_last_trade_id,
+            )?
+            else {
                 break;
-            }
-            let last_trade_id = last_trade_id.ok_or_else(|| {
-                QxError::ReconcileRequired("Binance myTrades 分页缺少 trade id".into())
-            })?;
-            if last_trade_id == 0
-                || previous_last_trade_id.is_some_and(|previous| last_trade_id <= previous)
-            {
-                return Err(QxError::ReconcileRequired(
-                    "Binance myTrades 分页游标未前进".into(),
-                ));
-            }
-            previous_last_trade_id = Some(last_trade_id);
-            next_trade_id = Some(last_trade_id.checked_add(1).ok_or_else(|| {
-                QxError::ReconcileRequired("Binance trade id 分页游标溢出".into())
-            })?);
+            };
+            previous_last_trade_id = last_trade_id;
+            next_trade_id = Some(next_id);
         }
         trades.sort_by_key(|trade| trade.trade_id);
         if trades
@@ -387,5 +388,73 @@ impl BinanceSpotVenue {
     pub fn fetch_and_reconcile(&mut self) -> QxResult<Vec<crate::AdapterReconcileIssue>> {
         let remote = self.fetch_remote_snapshot()?;
         self.reconcile_remote(&remote)
+    }
+}
+
+fn next_binance_page_id(
+    endpoint: &str,
+    cursor_name: &str,
+    page_len: usize,
+    pages_fetched: usize,
+    max_pages: usize,
+    last_id: Option<u64>,
+    previous_last_id: Option<u64>,
+) -> QxResult<Option<u64>> {
+    if page_len < BINANCE_HISTORY_PAGE_SIZE {
+        return Ok(None);
+    }
+    let last_id = last_id.ok_or_else(|| {
+        QxError::ReconcileRequired(format!("Binance {endpoint} 满页缺少 {cursor_name}"))
+    })?;
+    if last_id == 0 || previous_last_id.is_some_and(|previous| last_id <= previous) {
+        return Err(QxError::ReconcileRequired(format!(
+            "Binance {endpoint} 分页游标未前进"
+        )));
+    }
+    if pages_fetched >= max_pages {
+        return Err(QxError::ReconcileRequired(format!(
+            "Binance {endpoint} 分页超过上限 {max_pages}，拒绝不完整对账"
+        )));
+    }
+    let next_id = last_id
+        .checked_add(1)
+        .ok_or_else(|| QxError::ReconcileRequired(format!("Binance {cursor_name} 分页游标溢出")))?;
+    Ok(Some(next_id))
+}
+
+#[cfg(test)]
+mod pagination_tests {
+    use super::*;
+
+    #[test]
+    fn full_page_at_limit_fails_closed() {
+        let error = next_binance_page_id(
+            "allOrders",
+            "orderId",
+            1_000,
+            2,
+            2,
+            Some(2_000),
+            Some(1_000),
+        )
+        .unwrap_err();
+
+        assert!(error.to_string().contains("分页超过上限 2"));
+    }
+
+    #[test]
+    fn short_page_terminates_at_limit() {
+        let next =
+            next_binance_page_id("myTrades", "trade id", 999, 2, 2, None, Some(1_000)).unwrap();
+
+        assert_eq!(next, None);
+    }
+
+    #[test]
+    fn full_page_before_limit_advances_cursor() {
+        let next =
+            next_binance_page_id("myTrades", "trade id", 1_000, 1, 2, Some(1_000), None).unwrap();
+
+        assert_eq!(next, Some(1_001));
     }
 }
