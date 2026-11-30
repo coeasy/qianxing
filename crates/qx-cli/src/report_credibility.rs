@@ -124,6 +124,26 @@ pub(crate) fn credibility_panel(summary: &serde_json::Value) -> String {
         {
             details.push(format!("时区 {timezone}"));
         }
+        let source_lineage = quality.and_then(|value| value.pointer("/manifest/source_lineage"));
+        let primary_source = source_lineage
+            .and_then(|lineage| lineage.get("primary_source"))
+            .and_then(serde_json::Value::as_str);
+        let attempted_sources = source_lineage
+            .and_then(|lineage| lineage.get("attempted_sources"))
+            .and_then(serde_json::Value::as_array)
+            .and_then(|sources| {
+                let names = sources
+                    .iter()
+                    .map(serde_json::Value::as_str)
+                    .collect::<Option<Vec<_>>>()?;
+                (names.len() > 1 && names.iter().all(|name| !name.trim().is_empty()))
+                    .then(|| names.join(" → "))
+            });
+        if let Some(attempts) = attempted_sources {
+            details.push(format!("来源尝试 {attempts}"));
+        } else if let Some(primary_source) = primary_source {
+            details.push(format!("数据源 {primary_source}"));
+        }
         for (role, label) in [("primary", "主腿"), ("reference", "对冲腿")] {
             let Some(component) = quality.and_then(|value| value.pointer(&format!("/legs/{role}")))
             else {
