@@ -35,11 +35,81 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use qx_runtime::{
-    LiveEventPipeline, PipelineMetricsSnapshot, RuntimeConfig, PIPELINE_INGEST_WARNING_BUDGET_NS,
+    LiveEventPipeline, PipelineMetricsSnapshot, RuntimeConfig, StorageBackend,
+    PIPELINE_INGEST_WARNING_BUDGET_NS,
 };
 
 use crate::exchange_gateway::{ExchangeGatewayPort, GatewayBusinessHealthStatus};
 use crate::worker_metrics::{prometheus_label, worker_metrics_path, write_worker_metrics};
+
+/// Export capacity observations for configured account EventLogs.
+///
+/// Database backends intentionally report availability as zero: their capacity is the database
+/// volume's responsibility and is monitored by the database host's filesystem exporter.
+pub fn event_log_storage_metrics_prometheus(config: &RuntimeConfig) -> String {
+    let backend = match config.storage.backend {
+        StorageBackend::Files => "files",
+        StorageBackend::Sqlite => "sqlite",
+        StorageBackend::Postgres => "postgres",
+    };
+    let mut output = String::from(
+        "# HELP qx_account_event_log_storage_metrics_available Whether account EventLog storage bytes are measured by this process.\n\
+         # TYPE qx_account_event_log_storage_metrics_available gauge\n",
+    );
+    if config.storage.backend != StorageBackend::Files {
+        output.push_str(&format!(
+            "qx_account_event_log_storage_metrics_available{{backend=\"{backend}\"}} 0\n"
+        ));
+        return output;
+    }
+
+    let accounts = match qx_runtime::configured_account_event_logs(config) {
+        Ok(accounts) => accounts,
+        Err(_) => {
+            output
+                .push_str("qx_account_event_log_storage_metrics_available{backend=\"files\"} 0\n");
+            return output;
+        }
+    };
+    let root = std::path::Path::new(&config.storage.data_dir);
+    let segmented = config.storage.event_log_segment_events.is_some();
+    let log_names = accounts
+        .iter()
+        .map(|(_, _, log_name, _)| log_name.clone())
+        .collect::<Vec<_>>();
+    let sizes = match crate::pipeline::event_log_files_bytes(root, &log_names, segmented) {
+        Ok(sizes) => sizes,
+        Err(_) => {
+            output
+                .push_str("qx_account_event_log_storage_metrics_available{backend=\"files\"} 0\n");
+            return output;
+        }
+    };
+    let total_bytes = sizes
+        .values()
+        .fold(0_u64, |total, bytes| total.saturating_add(*bytes));
+    output.push_str(
+        "# HELP qx_account_event_log_storage_bytes Bytes used by configured account EventLogs.\n\
+         # TYPE qx_account_event_log_storage_bytes gauge\n",
+    );
+    output.push_str(
+        "# HELP qx_account_event_log_storage_warning_bytes Configured warning threshold for account EventLog bytes.\n\
+         # TYPE qx_account_event_log_storage_warning_bytes gauge\n",
+    );
+    output.push_str(
+        "# HELP qx_account_event_log_storage_logs Number of configured account EventLogs included in the observation.\n\
+         # TYPE qx_account_event_log_storage_logs gauge\n",
+    );
+    output.push_str(&format!(
+        "qx_account_event_log_storage_metrics_available{{backend=\"files\"}} 1\n\
+         qx_account_event_log_storage_bytes{{backend=\"files\"}} {total_bytes}\n\
+         qx_account_event_log_storage_warning_bytes{{backend=\"files\"}} {}\n\
+         qx_account_event_log_storage_logs{{backend=\"files\"}} {}\n",
+        crate::pipeline::event_log_warning_threshold_bytes(),
+        accounts.len()
+    ));
+    output
+}
 
 /// 一个 worker 进程自启动以来的 pipeline 计数累计量，以及它落盘的那份 `.prom`。
 #[derive(Default)]

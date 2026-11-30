@@ -24127,8 +24127,12 @@ EVENT_LOG_EVICTION_VERBS = (
     "purge",
     "prune",
 )
-# 策略的三条杠杆：册内保留被禁止 / 轮转靠换 log_name / 归档粒度是封段。
-EVENT_LOG_POLICY_ANCHORS = ("册内保留被禁止", "轮转是运维杠杆", "归档粒度是封段")
+# 策略的三条边界：册内淘汰禁止 / 改名会换账户身份 / 容量观测不等于历史淘汰。
+EVENT_LOG_POLICY_ANCHORS = (
+    "册内保留被禁止",
+    "改名不会轮转同一账户",
+    "容量观测不等于历史淘汰",
+)
 # 登记面上与本策略绑定的两条 limitation 名。
 EVENT_LOG_POLICY_REGISTRY_NAMES = (
     "event_log_has_no_retention_or_compaction_trigger",
@@ -24226,8 +24230,8 @@ def event_log_retention_policy_check() -> None:
     """P0-2(b)：EventLog 的保留/归档策略写下来、且与代码事实一致。
 
     三颗分别钉：① 册内保留被禁止（`impl EventLog` 的公开面里没有任何截断/淘汰/压缩入口）；
-    ② 归档粒度是封段且满段不可改写（分段写入路径的"只有尾段可增长"判据在盘）；
-    ③ 策略三条杠杆写进 `EventLog` 的文档，并在 `maturity/capabilities.yaml` 的登记面上有落点
+    ② 分段封存段不可改写，但完整前缀仍是重放源（分段写入路径的"只有尾段可增长"判据在盘）；
+    ③ 账户身份、容量观测和历史淘汰边界写进 `EventLog` 文档，并在 `maturity/capabilities.yaml` 登记
     （策略与登记不能各说各话）。
     """
     impl_body = _fn_body(production_text((ROOT / EVENT_LOG_SOURCE).read_text(encoding="utf-8")),
@@ -24257,7 +24261,7 @@ def event_log_retention_policy_check() -> None:
     check(
         "active_segment_can_extend" in segment_body
         and "old.lines().count() < self.max_events_per_segment" in segment_body,
-        "分段后端只有尾段可增长、满段永远不可变（封段因此是可归档单元）",
+        "分段后端只有尾段可增长、满段永远不可变，但完整前缀仍须保留",
         "分段写入路径里没有『只有未满的尾段可扩展』这条判据",
     )
     check(
@@ -24294,7 +24298,7 @@ def event_log_retention_policy_check() -> None:
     ]
     check(
         missing == [] and unregistered == [],
-        "保留/归档策略三条杠杆写在写面的模块文档里，且与能力登记面互指",
+        "保留、身份与容量策略边界写在写面的模块文档里，且与能力登记面互指",
         f"文档缺锚点 {missing} / 登记面缺 {unregistered}",
     )
 

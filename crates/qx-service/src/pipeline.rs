@@ -2,7 +2,112 @@
 
 use qx_core::QxError;
 use qx_runtime::{LiveEventPipeline, OutboxRecovery, RuntimeConfig, StorageBackend};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+const DEFAULT_EVENT_LOG_WARNING_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// Measure a file-backed EventLog without following symlinks.
+///
+/// For segmented logs this includes the manifest and every matching JSONL segment. Missing
+/// files count as zero so a newly configured account can still be observed before its first
+/// event is written.
+pub fn event_log_file_bytes(root: &Path, log_name: &str, segmented: bool) -> Result<u64, String> {
+    let sizes = event_log_files_bytes(root, &[log_name.to_string()], segmented)?;
+    Ok(sizes.get(log_name).copied().unwrap_or_default())
+}
+
+/// Measure a set of file-backed EventLogs, scanning the shared segment directory once.
+pub fn event_log_files_bytes(
+    root: &Path,
+    log_names: &[String],
+    segmented: bool,
+) -> Result<BTreeMap<String, u64>, String> {
+    let mut totals = log_names
+        .iter()
+        .cloned()
+        .map(|name| (name, 0_u64))
+        .collect::<BTreeMap<_, _>>();
+    let add_file = |totals: &mut BTreeMap<String, u64>, path: &Path| -> Result<(), String> {
+        let metadata = match std::fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.file_type().is_file() => metadata,
+            Ok(_) => return Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(format!("读取 {} 大小失败: {error}", path.display())),
+        };
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| format!("EventLog 文件名不是有效 UTF-8: {}", path.display()))?;
+        let log_name = if segmented {
+            name.strip_suffix(".manifest.json").or_else(|| {
+                name.strip_suffix(".jsonl")
+                    .and_then(|file| file.rsplit_once('-').map(|(prefix, _)| prefix))
+            })
+        } else {
+            name.strip_suffix(".json")
+        }
+        .ok_or_else(|| format!("无法从 EventLog 文件名识别日志: {name}"))?;
+        let Some(total) = totals.get_mut(log_name) else {
+            return Ok(());
+        };
+        *total = total
+            .checked_add(metadata.len())
+            .ok_or_else(|| "EventLog 文件大小合计溢出".to_string())?;
+        Ok(())
+    };
+    let names = totals.keys().cloned().collect::<Vec<_>>();
+    if segmented {
+        for log_name in &names {
+            add_file(&mut totals, &root.join(format!("{log_name}.manifest.json")))?;
+        }
+        let segments_root = root.join("segments");
+        let entries = match std::fs::read_dir(&segments_root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(totals),
+            Err(error) => {
+                return Err(format!(
+                    "读取 {} 目录失败: {error}",
+                    segments_root.display()
+                ));
+            }
+        };
+        let prefixes = totals
+            .keys()
+            .map(|log_name| (format!("{log_name}-"), log_name.clone()))
+            .collect::<BTreeMap<_, _>>();
+        for entry in entries {
+            let entry = entry.map_err(|error| format!("读取 EventLog 分段目录项失败: {error}"))?;
+            let path = entry.path();
+            let file_name = entry.file_name();
+            let Some(file_name) = file_name.to_str() else {
+                continue;
+            };
+            if path.extension().and_then(|extension| extension.to_str()) != Some("jsonl") {
+                continue;
+            }
+            if let Some((prefix, _)) = prefixes.range(..=file_name.to_string()).next_back() {
+                if file_name.starts_with(prefix) {
+                    add_file(&mut totals, &path)?;
+                }
+            }
+        }
+    } else {
+        for log_name in &names {
+            add_file(&mut totals, &root.join(format!("{log_name}.json")))?;
+        }
+    }
+    Ok(totals)
+}
+
+/// Return the shared file EventLog warning threshold used by reports and metrics.
+pub fn event_log_warning_threshold_bytes() -> u64 {
+    std::env::var("QIANXING_EVENT_LOG_WARN_BYTES")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(DEFAULT_EVENT_LOG_WARNING_BYTES)
+}
 
 #[derive(Clone, Debug)]
 pub struct PipelineStorage {
@@ -321,6 +426,53 @@ mod tests {
             .expect("read model uses the configured file backend");
         assert_eq!(reader.log().events().len(), 1);
         drop(reader);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn event_log_size_observation_counts_flat_and_segmented_layouts() {
+        let root = temp_root("event-log-size");
+        std::fs::write(root.join("flat.json"), b"flat-log").unwrap();
+        assert_eq!(
+            super::event_log_file_bytes(&root, "flat", false).unwrap(),
+            8
+        );
+
+        std::fs::create_dir_all(root.join("segments")).unwrap();
+        std::fs::write(root.join("segmented.manifest.json"), b"manifest").unwrap();
+        std::fs::write(
+            root.join("segments/segmented-0000000000000000.jsonl"),
+            b"segment-one",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("segments/segmented-0000000000000001.jsonl"),
+            b"segment-two",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("segments/unrelated-0000000000000000.jsonl"),
+            b"unrelated",
+        )
+        .unwrap();
+        std::fs::write(root.join("segmented-extra.manifest.json"), b"m2").unwrap();
+        std::fs::write(
+            root.join("segments/segmented-extra-0000000000000000.jsonl"),
+            b"extra",
+        )
+        .unwrap();
+        assert_eq!(
+            super::event_log_file_bytes(&root, "segmented", true).unwrap(),
+            8 + 11 + 11
+        );
+        let sizes = super::event_log_files_bytes(
+            &root,
+            &["segmented".into(), "segmented-extra".into()],
+            true,
+        )
+        .unwrap();
+        assert_eq!(sizes.get("segmented"), Some(&30));
+        assert_eq!(sizes.get("segmented-extra"), Some(&7));
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -5,51 +5,6 @@ use qx_runtime::RuntimeSupervisor;
 use std::path::Path;
 
 const MAX_PAPER_RISK_AUDIT_ROWS: usize = 100;
-const DEFAULT_EVENT_LOG_WARNING_BYTES: u64 = 1024 * 1024 * 1024;
-
-fn event_log_file_bytes(root: &Path, log_name: &str, segmented: bool) -> Result<u64, String> {
-    let mut total = 0_u64;
-    let mut add_file = |path: &Path| -> Result<(), String> {
-        let metadata = match std::fs::symlink_metadata(path) {
-            Ok(metadata) if metadata.file_type().is_file() => metadata,
-            Ok(_) => return Ok(()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => return Err(format!("读取 {} 大小失败: {error}", path.display())),
-        };
-        total = total
-            .checked_add(metadata.len())
-            .ok_or_else(|| "EventLog 文件大小合计溢出".to_string())?;
-        Ok(())
-    };
-    if segmented {
-        add_file(&root.join(format!("{log_name}.manifest.json")))?;
-        let segments_root = root.join("segments");
-        let entries = match std::fs::read_dir(&segments_root) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(total),
-            Err(error) => {
-                return Err(format!(
-                    "读取 {} 目录失败: {error}",
-                    segments_root.display()
-                ));
-            }
-        };
-        let prefix = format!("{log_name}-");
-        for entry in entries {
-            let entry = entry.map_err(|error| format!("读取 EventLog 分段目录项失败: {error}"))?;
-            let path = entry.path();
-            let name = entry.file_name();
-            if name.to_string_lossy().starts_with(&prefix)
-                && path.extension().and_then(|extension| extension.to_str()) == Some("jsonl")
-            {
-                add_file(&path)?;
-            }
-        }
-    } else {
-        add_file(&root.join(format!("{log_name}.json")))?;
-    }
-    Ok(total)
-}
 
 fn paper_execution_model() -> serde_json::Value {
     serde_json::json!({
@@ -90,7 +45,7 @@ fn paper_risk_audit(path: &Path, config: &qx_runtime::RuntimeConfig) -> serde_js
 
     for (account_id, _venue_id, log_name, currency) in paper_accounts {
         if config.storage.backend == qx_runtime::StorageBackend::Files {
-            match event_log_file_bytes(
+            match qx_service::pipeline::event_log_file_bytes(
                 &storage_root,
                 &log_name,
                 config.storage.event_log_segment_events.is_some(),
@@ -175,11 +130,7 @@ fn paper_risk_audit(path: &Path, config: &qx_runtime::RuntimeConfig) -> serde_js
     } else {
         "available"
     };
-    let warning_threshold_bytes = std::env::var("QIANXING_EVENT_LOG_WARN_BYTES")
-        .ok()
-        .and_then(|value| value.parse::<u64>().ok())
-        .filter(|value| *value > 0)
-        .unwrap_or(DEFAULT_EVENT_LOG_WARNING_BYTES);
+    let warning_threshold_bytes = qx_service::pipeline::event_log_warning_threshold_bytes();
     let storage_observation = if config.storage.backend != qx_runtime::StorageBackend::Files {
         serde_json::json!({
             "status": "not_measured",
