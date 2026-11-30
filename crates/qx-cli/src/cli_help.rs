@@ -5,7 +5,7 @@
 //! 帮助里出现派发不了的入口、或存在不写进帮助的能力，都判红。
 //! 约定：每条入口独占一行，行内不使用英文逗号，说明行缩进六空格。
 
-use qx_strategy::builtin_signal::{BuiltinSignalKnob, MACD_WINDOWS};
+use qx_strategy::builtin_signal::MACD_WINDOWS;
 use qx_strategy::BuiltinStrategyKind;
 
 use crate::cli_args::{BacktestCommand, Command};
