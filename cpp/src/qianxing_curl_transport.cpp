@@ -95,7 +95,7 @@ std::size_t receive_body(char* data, std::size_t size, std::size_t count, void* 
         return 0;
     }
     const std::size_t bytes = size * count;
-    if (bytes > buffer->limit - std::min(buffer->limit, buffer->body.size())) {
+    if (bytes > buffer->limit - (std::min)(buffer->limit, buffer->body.size())) {
         buffer->exceeded_limit = true;
         return 0;
     }
