@@ -2371,6 +2371,8 @@ function renderResearchArtifactDetailView(view, outcome, strategyDiagnostics = n
   const provider = view.summary?.provider ?? null;
   const providerId = provider?.provider_id ?? provider?.dataset?.provider_id ?? null;
   const providerVersion = provider?.provider_version ?? provider?.dataset?.provider_version ?? null;
+  const sourceLineage = provider?.source_lineage ?? provider?.dataset?.source_lineage ?? null;
+  const providerSourceSummary = QxResearchComparison.providerLineageSummary(sourceLineage);
   researchReportState.latestArtifactView = view;
   researchReportState.outcome = outcome;
   researchReportState.strategyDiagnostics = strategyDiagnostics;
@@ -2380,7 +2382,8 @@ function renderResearchArtifactDetailView(view, outcome, strategyDiagnostics = n
     + " · 成交 " + (view.fills?.total ?? 0) + " 笔（展示 " + fillRows.length + "）"
     + (eventTraceAvailable ? " · 事件 " + (view.events?.total ?? 0) + " 条（当前页 " + eventRows.length + " 条）" : view.run_kind === "multi_account_joint_member" ? " · 账户内事件样本见上方账户面板" : " · 此运行未持久化事件轨迹")
      + " · 采样净值变化 " + (totalReturn === null ? "—" : researchBps(totalReturn))
-     + (providerId ? ` · 数据源 ${providerId}${providerVersion ? `@${providerVersion}` : ""}` : "");
+     + (providerId ? ` · 数据源 ${providerId}${providerVersion ? `@${providerVersion}` : ""}` : "")
+     + providerSourceSummary;
   $("research-diagnostic-import").hidden = isDepth || Boolean(accountId);
   $("research-bars-heading").hidden = isDepth || isMultiMarket;
   $("research-bars-status").hidden = isDepth || isMultiMarket;

@@ -19,6 +19,13 @@
     }
   }
 
+  function providerLineageSummary(lineage) {
+    const attempted = Array.isArray(lineage?.attempted_sources)
+      ? lineage.attempted_sources.filter((source) => typeof source === "string" && source.trim())
+      : [];
+    return attempted.length > 1 ? ` · 来源尝试 ${attempted.join(" → ")}` : "";
+  }
+
   function parseEquityRows(rows) {
     if (!Array.isArray(rows) || rows.length < 2) return null;
     const points = [];
@@ -251,6 +258,7 @@
   }
 
   return {
+    providerLineageSummary,
     validateUtcEquityRows,
     alignUtcEquityCurves,
     verifiedUnifiedEventPrefix,

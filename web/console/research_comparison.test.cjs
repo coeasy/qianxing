@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
+  providerLineageSummary,
   alignUtcEquityCurves,
   validateUtcEquityRows,
   verifiedUnifiedEventPrefix,
@@ -10,6 +11,15 @@ const {
 
 const t0 = 1_700_000_000_000n;
 const row = (offset, equity) => ({ ts: (t0 + BigInt(offset)).toString(), equity_raw: String(equity) });
+
+test("provider report status exposes ordered failover sources", () => {
+  assert.equal(
+    providerLineageSummary({ attempted_sources: ["okx-primary", "binance-backup"] }),
+    " · 来源尝试 okx-primary → binance-backup",
+  );
+  assert.equal(providerLineageSummary({ attempted_sources: ["okx-primary"] }), "");
+  assert.equal(providerLineageSummary({ attempted_sources: ["", null] }), "");
+});
 
 test("aligns returns on the shared UTC interval and holds the last observed equity", () => {
   const result = alignUtcEquityCurves([
