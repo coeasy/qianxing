@@ -38,6 +38,7 @@ pub(crate) struct ReportArtifacts {
 }
 
 const MAX_HTML_FILL_ROWS: usize = 5_000;
+const RESEARCH_CHART_SCRIPT: &str = include_str!("report_html/research_chart.js");
 
 /// 写自包含 HTML 与三张独立 SVG；默认均与摘要同目录、同前缀。
 pub(crate) fn write_report_html(
@@ -400,7 +401,7 @@ fn render_report_html_with_trace(
 pub(crate) const MAX_INTERACTIVE_CHART_POINTS: usize = 2_000;
 
 /// Render a bounded, offline interactive view from the already-verified equity/fill artifacts.
-/// The chart only changes display scale; exact raw values remain in the linked tables below.
+/// Date filtering is limited to sampled display points; exact raw values remain in the tables below.
 pub(crate) fn interactive_research_chart(
     equity: &[(i64, i128, Option<i128>)],
     fills: &[FillPoint],
@@ -412,7 +413,7 @@ pub(crate) fn interactive_research_chart(
         .map(|index| {
             let (ts, value, position) = equity[*index];
             serde_json::json!({
-                "ts": ts,
+                "ts": ts.to_string(),
                 "equity_raw": value.to_string(),
                 "position_raw": position.map(|value| value.to_string()),
             })
@@ -423,20 +424,28 @@ pub(crate) fn interactive_research_chart(
         .iter()
         .map(|index| {
             let fill = &fills[*index];
-            serde_json::json!({"ts": fill.ts, "order_id": fill.order_id.to_string()})
+            serde_json::json!({
+                "ts": fill.ts.to_string(),
+                "order_id": fill.order_id.to_string(),
+            })
         })
         .collect::<Vec<_>>();
-    let payload =
-        serde_json::to_string(&serde_json::json!({"points": points, "fills": fill_points}))
-            .unwrap_or_else(|_| "{\"points\":[],\"fills\":[]}".to_string())
-            .replace('<', "\\u003c")
-            .replace('>', "\\u003e")
-            .replace('&', "\\u0026");
-    format!(
-        r#"<section class="interactive-research"><h2>联动研究图</h2><p class="chart-note">基于权益 CSV 的最多 {MAX_INTERACTIVE_CHART_POINTS} 个等距样本点，鼠标悬停查看时点、权益、持仓与成交订单；曲线可单独开关。权益和回撤相对起点显示，持仓按本次样本最大绝对持仓归一化。原始明细保留在下方表格。</p><div class="chart-controls"><label><input type="checkbox" data-series="equity" checked> 权益变化</label><label><input type="checkbox" data-series="drawdown" checked> 区间回撤</label><label><input type="checkbox" data-series="position" checked> 持仓变化</label><span id="research-chart-count" aria-live="polite"></span></div><div class="research-chart-wrap"><canvas id="research-chart" role="img" aria-label="联动权益、回撤、持仓和成交的研究图"></canvas><div id="research-chart-tip" hidden></div></div></section><script>const researchData={payload};(function(){{const canvas=document.getElementById('research-chart'),ctx=canvas.getContext('2d'),tip=document.getElementById('research-chart-tip'),count=document.getElementById('research-chart-count'),toggles=[...document.querySelectorAll('[data-series]')],points=researchData.points,fills=researchData.fills;count.textContent='显示 '+points.length+' 个样本点 · 成交标记 '+fills.length+' / 全部成交 '+{fill_total};function nearestPoint(ts){{let lo=0,hi=points.length;while(lo<hi){{const mid=(lo+hi)>>1;if(Number(points[mid].ts)<ts)lo=mid+1;else hi=mid;}}if(lo===0)return 0;if(lo>=points.length)return points.length-1;return Math.abs(Number(points[lo-1].ts)-ts)<=Math.abs(Number(points[lo].ts)-ts)?lo-1:lo;}}const fillIndexes=fills.map(fill=>{{const index=nearestPoint(Number(fill.ts));return{{fill,index}};}}),fillsByPoint=new Map();for(const item of fillIndexes){{const ids=fillsByPoint.get(item.index)||[];ids.push(item.fill.order_id);fillsByPoint.set(item.index,ids);}}function seriesValues(){{if(!points.length)return{{equity:[],drawdown:[],position:[]}};const initial=BigInt(points[0].equity_raw);let peak=initial,maxPosition=0n;const drawdown=[];for(const point of points){{const value=BigInt(point.equity_raw);if(value>peak)peak=value;drawdown.push(Number((value-peak)*1000000n/peak)/10000);if(point.position_raw!==null){{const position=BigInt(point.position_raw),abs=position<0n?-position:position;if(abs>maxPosition)maxPosition=abs;}}}}return{{equity:points.map(point=>Number((BigInt(point.equity_raw)-initial)*1000000n/initial)/10000),drawdown,position:points.map(point=>point.position_raw===null||maxPosition===0n?null:Number(BigInt(point.position_raw)*1000000n/maxPosition)/10000)}};}}function draw(){{const rect=canvas.getBoundingClientRect(),scale=window.devicePixelRatio||1,w=Math.max(1,rect.width),h=340;canvas.width=Math.floor(w*scale);canvas.height=Math.floor(h*scale);ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,w,h);if(points.length<2){{ctx.fillStyle='#667085';ctx.fillText('权益样本不足，无法绘制联动曲线',16,28);return;}}const values=seriesValues(),enabled=toggles.filter(item=>item.checked).map(item=>item.dataset.series),all=enabled.flatMap(key=>values[key].filter(value=>value!==null));if(!all.length){{ctx.fillStyle='#667085';ctx.fillText('请选择至少一条曲线',16,28);return;}}const lo=Math.min(...all,0),hi=Math.max(...all,0),pad={{l:58,r:16,t:14,b:34}},plotW=Math.max(1,w-pad.l-pad.r),plotH=h-pad.t-pad.b,x=i=>pad.l+i/Math.max(1,points.length-1)*plotW,y=value=>pad.t+(hi-value)/Math.max(.0001,hi-lo)*plotH;ctx.strokeStyle='#e5e7eb';ctx.fillStyle='#667085';ctx.font='11px system-ui';for(let tick=0;tick<5;tick++){{const v=hi-(hi-lo)*tick/4,yy=y(v);ctx.beginPath();ctx.moveTo(pad.l,yy);ctx.lineTo(w-pad.r,yy);ctx.stroke();ctx.fillText(v.toFixed(2)+'%',4,yy+4);}}const colors={{equity:'#2563eb',drawdown:'#dc2626',position:'#7c3aed'}};for(const key of enabled){{ctx.beginPath();let started=false;for(let i=0;i<points.length;i++){{const value=values[key][i];if(value===null)continue;if(!started){{ctx.moveTo(x(i),y(value));started=true;}}else ctx.lineTo(x(i),y(value));}}ctx.strokeStyle=colors[key];ctx.lineWidth=1.7;ctx.stroke();}}ctx.fillStyle='#d97706';for(const item of fillIndexes){{const nearest=item.index;if(values.equity[nearest]!==undefined){{ctx.beginPath();ctx.arc(x(nearest),y(values.equity[nearest]),2.7,0,Math.PI*2);ctx.fill();}}}}canvas._chart={{x, y, values, enabled, pad, plotW, plotH}};}}canvas.addEventListener('mousemove',event=>{{if(!points.length||!canvas._chart)return;const rect=canvas.getBoundingClientRect(),chart=canvas._chart,localX=event.clientX-rect.left,index=Math.max(0,Math.min(points.length-1,Math.round((localX-chart.pad.l)/chart.plotW*(points.length-1)))),point=points[index],when=new Date(Number(point.ts)).toLocaleString(),linked=fillsByPoint.get(index)||[];tip.textContent='时间：'+when+'\n权益 raw：'+point.equity_raw+'\n持仓 raw：'+(point.position_raw??'未提供')+'\n权益变化：'+chart.values.equity[index].toFixed(3)+'%\n区间回撤：'+chart.values.drawdown[index].toFixed(3)+'%\n成交订单：'+(linked.length?linked.join(', '):'无');tip.hidden=false;tip.style.left=Math.max(0,Math.min(Math.max(0,rect.width-250),localX+12))+'px';tip.style.top='20px';}});canvas.addEventListener('mouseleave',()=>tip.hidden=true);for(const toggle of toggles)toggle.addEventListener('change',draw);window.addEventListener('resize',draw);if(typeof ResizeObserver!=='undefined')new ResizeObserver(()=>requestAnimationFrame(draw)).observe(canvas.parentElement);draw();}})();</script>"#,
-    )
+    let payload = serde_json::to_string(&serde_json::json!({
+        "points": points,
+        "fills": fill_points,
+        "fill_total": fill_total.to_string(),
+    }))
+    .unwrap_or_else(|_| "{\"points\":[],\"fills\":[],\"fill_total\":\"0\"}".to_string())
+    .replace('<', "\\u003c")
+    .replace('>', "\\u003e")
+    .replace('&', "\\u0026");
+    let mut html = format!(
+        r#"<section class="interactive-research"><h2>联动研究图</h2><p class="chart-note">基于权益 CSV 的最多 {MAX_INTERACTIVE_CHART_POINTS} 个等距样本点；可按 UTC 日期筛选并悬停查看时点、权益、持仓与成交订单，曲线可单独开关。权益和回撤相对回测起点显示，持仓按完整样本最大绝对持仓归一化。日期筛选只影响抽样交互图，完整精确明细保留在下方表格。</p><div class="chart-controls"><label><input type="checkbox" data-series="equity" checked> 权益变化</label><label><input type="checkbox" data-series="drawdown" checked> 区间回撤</label><label><input type="checkbox" data-series="position" checked> 持仓变化</label></div><div class="chart-date-filters" role="group" aria-label="按 UTC 日期筛选图表"><label for="research-chart-start">开始日期（UTC）</label><input id="research-chart-start" type="date"><label for="research-chart-end">结束日期（UTC）</label><input id="research-chart-end" type="date"><button id="research-chart-reset" type="button">清除筛选</button><span id="research-chart-count" role="status" aria-live="polite">交互图正在加载；静态报告仍可查看</span></div><div class="research-chart-wrap"><canvas id="research-chart" role="img" aria-label="按 UTC 日期筛选并联动权益、回撤、持仓和成交的研究图"></canvas><div id="research-chart-tip" hidden></div></div><script type="application/json" id="research-chart-data">{payload}</script><script>"#
+    );
+    html.push_str(RESEARCH_CHART_SCRIPT);
+    html.push_str("</script></section>");
+    html
 }
-
 pub(crate) fn sample_indices(length: usize, limit: usize) -> Vec<usize> {
     if length <= limit || limit < 2 {
         return (0..length).collect();

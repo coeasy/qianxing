@@ -19914,6 +19914,7 @@ REPORT_READABILITY_SUPPORT_MODULES = (
     "crates/qx-cli/src/report_html/fills.rs",
     "crates/qx-cli/src/report_html/strategy_bias.rs",
     "crates/qx-cli/src/report_html/report.css",
+    "crates/qx-cli/src/report_html/research_chart.js",
     "crates/qx-cli/src/report_multi_market/render.rs",
 )
 
@@ -20756,6 +20757,11 @@ def report_readability_check() -> None:
         if token in _code_lines(rel)
     ]
     check(not leaks, "报告模板无外部资源引用（出现外链 token 即红）", "；".join(leaks) or "无")
+    research_chart_script = (ROOT / "crates/qx-cli/src/report_html/research_chart.js").read_text(encoding="utf-8")
+    embedded_chart_data = (
+        'id="research-chart-data"' in html
+        and "JSON.parse(dataElement.textContent)" in research_chart_script
+    )
     report_sources = (
         html
         + "\n"
@@ -20764,6 +20770,8 @@ def report_readability_check() -> None:
         + (ROOT / REPORT_READABILITY_SUPPORT_MODULES[0]).read_text(encoding="utf-8")
         + "\n"
         + (ROOT / "crates/qx-cli/src/report_html/event_trace.rs").read_text(encoding="utf-8")
+        + "\n"
+        + research_chart_script
     )
     script_count = report_sources.count("<script>")
     opening_scripts = len(re.findall(r"<script(?:\s[^>]*)?>", report_sources))
@@ -20771,7 +20779,7 @@ def report_readability_check() -> None:
         script_count >= 2
         and report_sources.count("</script>") == opening_scripts
         and "<script src=" not in report_sources
-        and "researchData=" in html
+        and ("researchData=" in html or embedded_chart_data)
         and "fillRows=" in report_sources
         and "eventRows=" in report_sources
         and not any(
@@ -20786,7 +20794,7 @@ def report_readability_check() -> None:
         local_script,
         "HTML 研究图、成交与事件筛选仅使用本地内联脚本和嵌入数据",
         f"内联脚本数量={script_count} / chart+fill hooks="
-        f"{('researchData=' in html)}/{('fillRows=' in report_sources)}/{('eventRows=' in report_sources)} / "
+        f"{('researchData=' in html or embedded_chart_data)}/{('fillRows=' in report_sources)}/{('eventRows=' in report_sources)} / "
         f"外部执行或网络 API={'存在' if not local_script else '无'}",
     )
     check(
