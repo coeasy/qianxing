@@ -48,7 +48,7 @@ impl ProviderBarFrame {
         {
             return Err("dataset manifest requires one matching Bar instrument".into());
         }
-        qx_data::manifest_from_bar_frame(
+        let mut manifest = qx_data::manifest_from_bar_frame(
             &self.frame,
             dataset_id,
             dataset_version,
@@ -56,7 +56,10 @@ impl ProviderBarFrame {
             timezone,
             &self.result.provider_version,
             &self.result.provider_id,
-        )
+        )?;
+        manifest.source_lineage.attempted_sources = self.result.retry_chain.clone();
+        manifest.validate()?;
+        Ok(manifest)
     }
 }
 

@@ -64,6 +64,10 @@ pub struct DatasetSourceLineage {
     pub primary_source: String,
     #[serde(default)]
     pub backup_sources: Vec<String>,
+    /// Ordered provider candidates consulted for this acquisition, ending with the source
+    /// that supplied the persisted dataset. Older manifests omit this field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attempted_sources: Vec<String>,
 }
 
 /// 数据集清单 v2。
@@ -141,6 +145,28 @@ impl DatasetManifestV2 {
         {
             return Err("数据集清单 v2 的备源不得与主源同名（备源只做回填/交叉校验）".into());
         }
+        let attempted_sources = &self.source_lineage.attempted_sources;
+        if attempted_sources
+            .iter()
+            .any(|source| source.trim().is_empty())
+        {
+            return Err("数据集清单 v2 的 attempted_sources 不得包含空来源".into());
+        }
+        let mut unique_attempts = std::collections::BTreeSet::new();
+        if attempted_sources
+            .iter()
+            .any(|source| !unique_attempts.insert(source))
+        {
+            return Err("数据集清单 v2 的 attempted_sources 不得重复".into());
+        }
+        if attempted_sources
+            .last()
+            .is_some_and(|source| source != &self.source_lineage.primary_source)
+        {
+            return Err(
+                "数据集清单 v2 的 attempted_sources 最后一项必须是实际主源 primary_source".into(),
+            );
+        }
         Ok(())
     }
 
@@ -156,6 +182,13 @@ impl DatasetManifestV2 {
             warnings.push(format!(
                 "备源 {} 只做回填/交叉校验，不覆盖主源身份 {}",
                 self.source_lineage.backup_sources.join(" / "),
+                self.source_lineage.primary_source
+            ));
+        }
+        if self.source_lineage.attempted_sources.len() > 1 {
+            warnings.push(format!(
+                "本次获取发生来源切换：{}；最终数据来自 {}",
+                self.source_lineage.attempted_sources.join(" → "),
                 self.source_lineage.primary_source
             ));
         }
@@ -227,6 +260,7 @@ mod tests {
             source_lineage: DatasetSourceLineage {
                 primary_source: "akshare".into(),
                 backup_sources: vec![],
+                attempted_sources: Vec::new(),
             },
         }
     }
@@ -267,6 +301,47 @@ mod tests {
 
         manifest.quality_report.excluded_unclosed_rows = Some(1);
         manifest.validate().unwrap();
+    }
+
+    #[test]
+    fn dataset_v2_records_ordered_failover_lineage_and_accepts_legacy_manifests() {
+        let mut manifest = sample();
+        manifest.source_lineage.primary_source = "backup".into();
+        manifest.source_lineage.attempted_sources = vec!["primary".into(), "backup".into()];
+        manifest.validate().unwrap();
+        assert_eq!(
+            manifest.warnings(),
+            ["本次获取发生来源切换：primary → backup；最终数据来自 backup"]
+        );
+
+        let mut acquired = sample();
+        acquired.source_lineage.attempted_sources = vec!["akshare".into()];
+        let mut legacy: serde_json::Value =
+            serde_json::from_str(&acquired.to_json().unwrap()).unwrap();
+        legacy["source_lineage"]
+            .as_object_mut()
+            .unwrap()
+            .remove("attempted_sources");
+        let legacy = serde_json::to_string(&legacy).unwrap();
+        let restored = DatasetManifestV2::from_json(&legacy).unwrap();
+        assert!(restored.source_lineage.attempted_sources.is_empty());
+        assert!(!restored.to_json().unwrap().contains("attempted_sources"));
+    }
+
+    #[test]
+    fn dataset_v2_rejects_invalid_attempted_source_lineage() {
+        let mut manifest = sample();
+        manifest.source_lineage.attempted_sources = vec!["primary".into(), "".into()];
+        assert!(manifest.validate().unwrap_err().contains("不得包含空来源"));
+
+        manifest.source_lineage.attempted_sources = vec!["primary".into(), "primary".into()];
+        assert!(manifest.validate().unwrap_err().contains("不得重复"));
+
+        manifest.source_lineage.attempted_sources = vec!["backup".into()];
+        assert!(manifest
+            .validate()
+            .unwrap_err()
+            .contains("最后一项必须是实际主源"));
     }
 
     /// T1-2：版本不匹配必须给出**具名**拒绝——文案里同时点名「读到的版本」与「本构建只认的版本」。

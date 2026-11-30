@@ -91,6 +91,7 @@ fn run(
         source_lineage: DatasetSourceLineage {
             primary_source: source,
             backup_sources: Vec::new(),
+            attempted_sources: Vec::new(),
         },
     };
     manifest
