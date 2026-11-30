@@ -18,6 +18,7 @@ tests:
         alertname: QianxingAccountEventLogCapacityHigh
         exp_alerts:
           - exp_labels:
+              backend: files
               severity: warning
               service: qianxing
             exp_annotations:
@@ -27,6 +28,7 @@ tests:
         alertname: QianxingAccountEventLogMetricsUnavailable
         exp_alerts:
           - exp_labels:
+              backend: files
               severity: critical
               service: qianxing
             exp_annotations:
