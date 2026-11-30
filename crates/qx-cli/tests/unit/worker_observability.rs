@@ -201,6 +201,89 @@ fn live_check_report_is_structured_and_fail_closed_for_template() {
 }
 
 #[test]
+fn live_check_rejects_directories_for_tls_assets_and_market_specs() {
+    let root = temp_cli_case_dir("live-check-regular-files");
+    let assets = root.join("assets");
+    std::fs::create_dir_all(&assets).unwrap();
+    let certificate_chain = assets.join("chain.pem");
+    let private_key = assets.join("key.pem");
+    let client_ca = assets.join("ca.pem");
+    let instrument_spec = assets.join("instrument.json");
+    for file in [
+        &certificate_chain,
+        &private_key,
+        &client_ca,
+        &instrument_spec,
+    ] {
+        std::fs::write(file, "readable fixture\n").unwrap();
+    }
+    let directory = root.join("is-a-directory");
+    std::fs::create_dir_all(&directory).unwrap();
+    let template = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("deploy")
+        .join("qianxing.runtime.production.example.json");
+    let mut config = read_runtime_config(&template).unwrap();
+    let tls = config
+        .api
+        .tls
+        .as_mut()
+        .expect("production template has TLS");
+    tls.certificate_chain = certificate_chain.to_string_lossy().into_owned();
+    tls.private_key = private_key.to_string_lossy().into_owned();
+    tls.client_ca = client_ca.to_string_lossy().into_owned();
+    let execution = config
+        .workers
+        .iter_mut()
+        .find(|worker| worker.enabled && worker.role == WorkerRole::Execution)
+        .expect("production template has an enabled Execution worker");
+    execution.instrument_spec_path = Some(instrument_spec.to_string_lossy().into_owned());
+    let execution_id = execution.id.clone();
+
+    let runtime_path = root.join("runtime.json");
+    std::fs::write(&runtime_path, serde_json::to_vec(&config).unwrap()).unwrap();
+    let names = [
+        "api.tls.certificate_chain".to_string(),
+        "api.tls.private_key".to_string(),
+        "api.tls.client_ca".to_string(),
+        format!("worker[{execution_id}].instrument_spec"),
+    ];
+    let readable_report = collect_live_check_report(&runtime_path).unwrap();
+    let readable_checks = readable_report["checks"].as_array().unwrap();
+    for name in &names {
+        let check = readable_checks
+            .iter()
+            .find(|check| check["name"].as_str() == Some(name.as_str()))
+            .unwrap_or_else(|| panic!("missing {name} check: {readable_checks:#?}"));
+        assert_eq!(check["status"], "pass", "regular file should pass: {name}");
+    }
+
+    let tls = config.api.tls.as_mut().unwrap();
+    tls.certificate_chain = directory.to_string_lossy().into_owned();
+    tls.private_key = directory.to_string_lossy().into_owned();
+    tls.client_ca = directory.to_string_lossy().into_owned();
+    config
+        .workers
+        .iter_mut()
+        .find(|worker| worker.id == execution_id)
+        .unwrap()
+        .instrument_spec_path = Some(directory.to_string_lossy().into_owned());
+    std::fs::write(&runtime_path, serde_json::to_vec(&config).unwrap()).unwrap();
+    let report = collect_live_check_report(&runtime_path).unwrap();
+    let checks = report["checks"].as_array().unwrap();
+    for name in names {
+        let check = checks
+            .iter()
+            .find(|check| check["name"].as_str() == Some(name.as_str()))
+            .unwrap_or_else(|| panic!("missing {name} check: {checks:#?}"));
+        assert_eq!(check["status"], "fail", "directory must not pass: {name}");
+    }
+    assert_eq!(report["ok"], false);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn ccxt_worker_rejects_exchange_config_mismatch() {
     let root = std::env::temp_dir().join(format!(
         "qianxing-cli-ccxt-binding-{}-{}",
