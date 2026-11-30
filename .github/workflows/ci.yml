@@ -215,6 +215,14 @@ jobs:
         run: |
           node --check web/console/app.js
           node --test web/console/*.test.js web/console/*.test.cjs
+      - name: Install browser acceptance dependencies
+        working-directory: web/console
+        run: npm ci
+      - name: Install Chromium for browser acceptance
+        working-directory: web/console
+        run: npx playwright install --with-deps chromium
+      - name: Browser acceptance for authenticated research quickstart
+        run: node web/console/e2e/first_run.mjs "$QX_CLI_TEST_BINARY"
 
   rust-sdk-msrv:
     name: Rust SDK dependency closure (MSRV 1.87)

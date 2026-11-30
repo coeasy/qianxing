@@ -477,6 +477,20 @@ function bffEntryBase() {
   return location.origin && location.origin !== "null" ? location.origin : "";
 }
 
+function clearBootstrapTokenFromAddressBar() {
+  try {
+    const params = new URLSearchParams(location.search);
+    if (!params.has("token")) return false;
+    params.delete("token");
+    const query = params.toString();
+    const target = `${location.pathname}${query ? `?${query}` : ""}${location.hash}`;
+    history.replaceState(history.state, "", target);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 // 静态控制台没有同源 BFF、CSRF token 或服务端会话；能守住的实际边界是“只允许本机回环入口”。
 // 这不等于生产化完成：生产/共享环境必须先做同源代理与认证授权，再暴露给非本机客户端。
 function isLoopbackControlTarget(base) {
@@ -4706,8 +4720,10 @@ function disconnect() {
 
 window.addEventListener("DOMContentLoaded", () => {
   const saved = localStorage.getItem("qx.console.base");
-  const seeded = saved || bffEntryBase();
+  const bootstrapBase = bffEntryBase();
+  const seeded = saved || bootstrapBase;
   if (seeded) $("api-base").value = seeded;
+  if (bootstrapBase) clearBootstrapTokenFromAddressBar();
   $("connect").addEventListener("click", connect);
   $("disconnect").addEventListener("click", disconnect);
   $("install-sample").addEventListener("click", () => { void installConsoleSample(); });
