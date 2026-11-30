@@ -275,8 +275,14 @@ pub struct BuiltinStrategyConfig {
 }
 
 impl BuiltinStrategyConfig {
-    pub const DEFAULT_FAST_WINDOW: usize = 5;
-    pub const DEFAULT_SLOW_WINDOW: usize = 20;
+    pub const DEFAULT_FAST_WINDOW: usize =
+        crate::builtin_signal::BuiltinSignalKnob::FastWindow.default_value() as usize;
+    pub const DEFAULT_SLOW_WINDOW: usize =
+        crate::builtin_signal::BuiltinSignalKnob::SlowWindow.default_value() as usize;
+    pub const DEFAULT_PERIOD: usize =
+        crate::builtin_signal::BuiltinSignalKnob::Period.default_value() as usize;
+    pub const DEFAULT_THRESHOLD_BPS: i128 =
+        crate::builtin_signal::BuiltinSignalKnob::ThresholdBps.default_value();
 
     pub fn new(
         kind: BuiltinStrategyKind,
@@ -330,8 +336,8 @@ impl BuiltinStrategyConfig {
             kelly_lookback_bars: None,
             fast_window: Self::DEFAULT_FAST_WINDOW,
             slow_window: Self::DEFAULT_SLOW_WINDOW,
-            period: 14,
-            threshold_bps: 100,
+            period: Self::DEFAULT_PERIOD,
+            threshold_bps: Self::DEFAULT_THRESHOLD_BPS,
             reference_instrument,
             primary_policy: None,
             reference_policy: None,

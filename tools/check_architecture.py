@@ -4109,20 +4109,24 @@ def shared_memory_worker_timeout_check() -> None:
 
 
 def single_builtin_window_override_validation_check() -> None:
-    """Validate a lone fast/slow override against the canonical missing-side default."""
+    """Validate the shared knob metadata defaults used by partial fast/slow overrides."""
     validation = _text_or_empty(ROOT / "crates/qx-runtime/src/runtime_config/strategy_validation.rs")
     config = _text_or_empty(ROOT / "crates/qx-strategy/src/builtin/config.rs")
+    knobs = _text_or_empty(ROOT / "crates/qx-strategy/src/builtin_signal.rs")
     tests = _text_or_empty(ROOT / "crates/qx-runtime/src/runtime_config/strategy_tests.rs")
     check(
-        "DEFAULT_FAST_WINDOW: usize = 5" in config
-        and "DEFAULT_SLOW_WINDOW: usize = 20" in config
+        "pub const fn default_value(self) -> i128" in knobs
+        and "Self::FastWindow => 5" in knobs
+        and "Self::SlowWindow => 20" in knobs
+        and "BuiltinSignalKnob::FastWindow.default_value() as usize" in config
+        and "BuiltinSignalKnob::SlowWindow.default_value() as usize" in config
         and ".builtin_fast_window" in validation
         and ".unwrap_or(qx_strategy::BuiltinStrategyConfig::DEFAULT_FAST_WINDOW)" in validation
         and ".builtin_slow_window" in validation
         and ".unwrap_or(qx_strategy::BuiltinStrategyConfig::DEFAULT_SLOW_WINDOW)" in validation
         and "a_single_builtin_window_override_is_checked_against_the_default_pair" in tests,
-        "单侧 builtin 窗口覆写用策略核默认值完成有效窗口对校验，且有接受/拒绝用例",
-        "单侧 fast/slow 覆写仍绕过运行时配置校验或默认窗口出现第二份定义",
+        "单侧 builtin 窗口覆写使用信号旋钮单一默认值完成有效窗口对校验，且有接受/拒绝用例",
+        "单侧 fast/slow 覆写绕过运行时校验、未使用旋钮默认值，或默认窗口出现第二份定义",
     )
 
 

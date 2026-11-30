@@ -450,10 +450,63 @@ fn builtin_strategy_catalog_json_is_versioned_and_shared_by_both_routes() {
             serde_json::json!(["fast_window", "slow_window"])
         );
         assert_eq!(
+            find("sma_cross")["signal_parameters"],
+            serde_json::json!([
+                {
+                    "name": "fast_window",
+                    "config_key": "builtin_fast_window",
+                    "default": 5,
+                    "minimum_inclusive": 1,
+                    "unit": "bars",
+                    "exclusive_less_than": "slow_window"
+                },
+                {
+                    "name": "slow_window",
+                    "config_key": "builtin_slow_window",
+                    "default": 20,
+                    "minimum_inclusive": 1,
+                    "unit": "bars",
+                    "exclusive_less_than": null
+                }
+            ])
+        );
+        assert_eq!(
             find("sma_cross")["backtest_entries"],
             serde_json::json!(["builtin", "ccxt-builtin", "book"])
         );
         assert_eq!(find("macd")["signal_knobs"], serde_json::json!([]));
+        assert_eq!(find("macd")["signal_parameters"], serde_json::json!([]));
+        assert_eq!(
+            find("macd")["fixed_signal_parameters"],
+            serde_json::json!({
+                "fast_window": 12,
+                "slow_window": 26,
+                "signal_window": 9,
+                "unit": "bars"
+            })
+        );
+        assert_eq!(
+            find("rsi")["signal_parameters"][0],
+            serde_json::json!({
+                "name": "period",
+                "config_key": "builtin_period",
+                "default": 14,
+                "minimum_inclusive": 2,
+                "unit": "bars",
+                "exclusive_less_than": null
+            })
+        );
+        assert_eq!(
+            find("momentum")["signal_parameters"][1],
+            serde_json::json!({
+                "name": "threshold_bps",
+                "config_key": "builtin_threshold_bps",
+                "default": 100,
+                "minimum_inclusive": 0,
+                "unit": "bps",
+                "exclusive_less_than": null
+            })
+        );
         assert_eq!(
             find("pairs_arbitrage")["backtest_entries"],
             serde_json::json!(["multi-builtin"])

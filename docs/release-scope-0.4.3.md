@@ -6,7 +6,7 @@
 
 ## 候选功能
 
-- **更短的首跑路径：** Rust CLI 和 Python wheel 支持本地 Paper 首跑与版本化机器结果合同；内置策略目录和 `strategy init` 支持 JSON 输出及信号参数配置；策略目录和生成的 README 共用研究范围与限制说明。
+- **更短的首跑路径：** Rust CLI 和 Python wheel 支持本地 Paper 首跑与版本化机器结果合同；内置策略目录和 `strategy init` 支持 JSON 输出及信号参数配置；机器目录暴露内核同源的默认值、最低有效值、单位和参数关系，并公布 MACD 固定窗口；策略目录和生成的 README 共用研究范围与限制说明。
 - **更快的集成：** Rust SDK README quickstart 纳入编译验收；Python 运行结果通过结构化合同传递，不再解析人类日志；Console 支持教学样例首跑和显式生成公开行情 Provider 配置。
 - **更完整的只读行情研究：** CLI/Python 首跑覆盖 OKX、Bitget、Binance 永续及 Binance Spot 公共 K 线，并生成可复核回测报告；这些路径不读取私有凭据、不提交订单。
 - **回测与运行时修正：** 修复 VWAP 与 Keltner ATR 的计算边界；补充策略信号、输入身份与快照校验；改进订单恢复索引及 PostgreSQL EventLog 尾部读取；Bitget OCO 的双腿成交和子单身份缺失会保留人工对账状态并给出诊断。
