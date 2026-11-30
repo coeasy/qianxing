@@ -77,6 +77,10 @@ CRITERION_REQUIRED = {
     "scheduler_active_run_selection/indexed_active_ids",
 }
 PR_CRITERION_FILTERS = {
+    # Connector changes are covered by the exchange contract and acceptance
+    # suites. They do not own Criterion hot-path groups, so avoid timing
+    # unrelated representative runtime/portfolio/Paper benchmarks.
+    "qx-adapter": (),
     "qx-runtime": (
         "qx_runtime_balance_snapshot_cursor",
         "qx_runtime_latest_quote_lookup",
@@ -97,6 +101,7 @@ PR_CORE_CRITERION_FILTERS = {
     "qx-core": ("qx_core_",),
 }
 PACKAGE_CRITERION_PROFILES = {
+    "pr-adapter": "qx-adapter",
     "pr-runtime": "qx-runtime",
     "pr-xingban": "qx-xingban",
     "pr-zhenlu": "qx-zhenlu",

@@ -332,6 +332,87 @@ fn binance_reconcile_uses_all_orders_and_restores_remote_order_id() {
     assert!(request.path.contains("symbol=BTCUSDT"));
 }
 
+#[test]
+fn binance_all_orders_pagination_rejects_a_regressing_cursor() {
+    let mut regressing_ids = (1..=999).collect::<Vec<_>>();
+    regressing_ids.push(999);
+    let transport = Arc::new(MockTransport {
+        requests: Mutex::new(Vec::new()),
+        responses: Mutex::new(vec![
+            all_orders_page(&regressing_ids),
+            all_orders_page(&(1..=1_000).collect::<Vec<_>>()),
+        ]),
+    });
+    let auth = BinanceSpotAuth::with_clock("key", b"secret", || 100).unwrap();
+    let mut venue =
+        BinanceSpotVenue::with_endpoint("binance", auth, transport.clone(), "mock.binance", 443);
+    venue.set_reconcile_symbols(["BTCUSDT"]).unwrap();
+
+    let error = venue.fetch_remote_snapshot().unwrap_err();
+
+    assert!(error.to_string().contains("allOrders 分页游标未前进"));
+    assert_eq!(transport.requests.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn binance_my_trades_pagination_rejects_a_regressing_cursor() {
+    let mut regressing_ids = (1..=999).collect::<Vec<_>>();
+    regressing_ids.push(999);
+    let transport = Arc::new(MockTransport {
+        requests: Mutex::new(Vec::new()),
+        responses: Mutex::new(vec![
+            my_trades_page(&regressing_ids),
+            my_trades_page(&(1..=1_000).collect::<Vec<_>>()),
+        ]),
+    });
+    let auth = BinanceSpotAuth::with_clock("key", b"secret", || 100).unwrap();
+    let mut venue =
+        BinanceSpotVenue::with_endpoint("binance", auth, transport.clone(), "mock.binance", 443);
+    let mut local = order();
+    local.status = OrderStatus::Working;
+    venue.restore_orders([local]).unwrap();
+    venue.venue_order_ids.insert(7, "42".into());
+
+    let error = venue
+        .fetch_missing_order_fills(7, ExactDecimal::parse("1").unwrap(), &BTreeSet::new())
+        .unwrap_err();
+
+    assert!(error.to_string().contains("myTrades 分页游标未前进"));
+    assert_eq!(transport.requests.lock().unwrap().len(), 2);
+}
+
+fn all_orders_page(order_ids: &[u64]) -> HttpResponse {
+    let orders = order_ids
+        .iter()
+        .map(|order_id| {
+            format!(
+                r#"{{"symbol":"BTCUSDT","orderId":{order_id},"clientOrderId":"qx-{order_id}","status":"NEW","executedQty":"0"}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    HttpResponse {
+        status: 200,
+        body: format!("[{orders}]"),
+    }
+}
+
+fn my_trades_page(trade_ids: &[u64]) -> HttpResponse {
+    let trades = trade_ids
+        .iter()
+        .map(|trade_id| {
+            format!(
+                r#"{{"symbol":"BTCUSDT","id":{trade_id},"orderId":42,"price":"100","qty":"0.001","commission":"0","time":100,"isBuyer":true}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    HttpResponse {
+        status: 200,
+        body: format!("[{trades}]"),
+    }
+}
+
 struct MockTransport {
     requests: Mutex<Vec<HttpRequest>>,
     responses: Mutex<Vec<HttpResponse>>,

@@ -45,6 +45,15 @@ class CriterionEstimatePathTests(unittest.TestCase):
 
 
 class CriterionPlanTests(unittest.TestCase):
+    def test_adapter_change_does_not_run_unrelated_hot_path_criterion_suites(self) -> None:
+        selected = criterion_profile_for_changed_files(
+            ["crates/qx-adapter/src/binance/reconcile.rs"]
+        )
+        self.assertEqual(selected, "pr-adapter")
+        required, commands = criterion_plan("cargo", selected)
+        self.assertEqual(required, set())
+        self.assertEqual(commands, [])
+
     def test_single_package_change_only_runs_its_own_benchmarks(self) -> None:
         cases = (
             ("qx-runtime", "pr-runtime", "qx_runtime_"),
