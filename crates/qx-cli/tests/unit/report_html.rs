@@ -119,12 +119,18 @@ fn interactive_research_chart_is_offline_bounded_and_keeps_exact_raw_hover_value
     assert!(html.contains("data-series=\"position\""));
     assert!(html.contains("100125000000000"));
     assert!(html.contains("1000000000"));
+    assert!(html.contains("\"ts\":\"1700000000000\""));
+    assert!(html.contains("type=\"date\""));
+    assert!(html.contains("开始日期（UTC）"));
+    assert!(html.contains("\"fill_total\":\"20\""));
     assert!(html.contains("成交订单："));
-    assert!(html.contains("全部成交 '+20"));
-    assert!(html.contains("fillsByPoint=new Map()"));
-    assert!(html.contains("tip.textContent="));
-    assert!(html.contains("Math.max(0,Math.min(Math.max(0,rect.width-250),localX+12))"));
-    assert!(!html.contains("tip.innerHTML="));
+    assert!(html.contains("fillsByPoint = new Map()"));
+    assert!(html.contains("visiblePointIndices(points"));
+    assert!(html.contains("开始日期不能晚于结束日期"));
+    assert!(html.contains("当前区间没有可计算的百分比曲线"));
+    assert!(html.contains("tip.textContent ="));
+    assert!(html.contains("localX + 12"));
+    assert!(!html.contains("tip.innerHTML"));
     assert!(
         !html.contains("http"),
         "report chart must not load remote resources"

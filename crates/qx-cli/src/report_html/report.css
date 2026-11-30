@@ -50,6 +50,10 @@ details[open] > summary { margin-bottom:12px; }
 .diagnostic-status { display:flex; flex-wrap:wrap; gap:8px 20px; }
 .chart-controls { display:flex; flex-wrap:wrap; align-items:center; gap:10px 20px; margin:12px 0; }
 .chart-controls label { display:flex; align-items:center; gap:6px; }
+.chart-date-filters { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:8px 0 14px; }
+.chart-date-filters label { color:var(--muted); font-size:13px; }
+.chart-date-filters input[type=date] { max-width:100%; padding:7px 8px; border:1px solid #b8c7db; border-radius:6px; font:inherit; }
+.chart-date-filters [role=status] { flex:1 1 260px; color:var(--muted); font-size:12px; }
 .research-chart-wrap { height:340px; width:100%; min-width:0; position:relative; }
 #research-chart { display:block; width:100%; height:340px; touch-action:pan-y; }
 #research-chart-tip { position:absolute; z-index:3; max-width:min(250px,100%); padding:10px; border-radius:7px; background:#17243a; color:white; white-space:pre-line; overflow-wrap:anywhere; font:12px/1.6 ui-monospace,Consolas,monospace; pointer-events:none; box-shadow:0 8px 20px #17243a33; }
