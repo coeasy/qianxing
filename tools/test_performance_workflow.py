@@ -104,7 +104,10 @@ class PerformanceWorkflowTests(unittest.TestCase):
             step,
         )
         self.assertIn("apt-get update", step)
-        self.assertIn("python3-psutil", step)
+        self.assertIn(
+            "apt-get install -y --no-install-recommends python3 python3-psutil",
+            step,
+        )
 
     def test_regression_gate_runs_only_when_measured_inputs_changed(self) -> None:
         workflow = WORKFLOW.read_text(encoding="utf-8")
