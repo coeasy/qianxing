@@ -1,6 +1,41 @@
 groups:
   - name: qianxing-runtime
     rules:
+      - alert: QianxingAccountEventLogCapacityHigh
+        expr: qx_account_event_log_storage_bytes{backend="files"} >= qx_account_event_log_storage_warning_bytes{backend="files"}
+        for: 5m
+        labels:
+          severity: warning
+          service: qianxing
+        annotations:
+          summary: "Qianxing account EventLogs reached the configured size warning"
+          description: "Configured account EventLogs use {{ $value | humanize1024 }}B; review backup and filesystem capacity. EventLog facts must not be truncated or deleted."
+
+      - alert: QianxingAccountEventLogMetricsUnavailable
+        expr: qx_account_event_log_storage_metrics_available{backend="files"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: qianxing
+        annotations:
+          summary: "Qianxing account EventLog size could not be measured"
+          description: "The API failed to measure one or more configured account EventLogs; do not treat the missing size as zero."
+
+      - alert: QianxingStorageFilesystemSpaceLow
+        expr: |
+          (
+            node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|proc|sysfs",mountpoint!~"^/(dev|proc|sys|run)(/.*)?$"}
+            /
+            node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|proc|sysfs",mountpoint!~"^/(dev|proc|sys|run)(/.*)?$"}
+          ) < 0.15
+        for: 5m
+        labels:
+          severity: warning
+          service: qianxing
+        annotations:
+          summary: "Qianxing host filesystem is running low on space"
+          description: "Filesystem {{ $labels.mountpoint }} on {{ $labels.device }} has less than 15% free; check runtime and database storage before writes fail."
+
       - alert: QianxingWorkerDown
         expr: qx_worker_up == 0
         for: 30s

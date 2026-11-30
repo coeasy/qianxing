@@ -87,6 +87,7 @@ pub fn build_configured_api_service(
     let metrics_now_ms = now_ms;
     let metrics_command_queue = Arc::clone(&command_queue);
     let gateway_config = config.clone();
+    let event_log_metrics_config = config.clone();
     let deployment_config = config.clone();
     let deployment_revision_config = config.clone();
     let deployment_runtime_config_path = runtime_config_path.to_path_buf();
@@ -177,6 +178,11 @@ pub fn build_configured_api_service(
                 &durable_metrics_root,
                 &reconciliation_workers,
             ));
+            metrics.push_str(
+                &crate::pipeline_metrics_report::event_log_storage_metrics_prometheus(
+                    &event_log_metrics_config,
+                ),
+            );
             metrics
         })
         .with_readiness_provider(move || {
@@ -849,6 +855,12 @@ mod tests {
         assert!(metrics_response
             .body
             .contains("qx_reconcile_metrics_available 1\n"));
+        assert!(metrics_response
+            .body
+            .contains("qx_account_event_log_storage_metrics_available{backend=\"files\"} 1\n"));
+        assert!(metrics_response
+            .body
+            .contains("qx_account_event_log_storage_bytes{backend=\"files\"} 0\n"));
         assert!(metrics_response.body.contains("qx_job_queue_pending 0\n"));
         assert!(metrics_response
             .body

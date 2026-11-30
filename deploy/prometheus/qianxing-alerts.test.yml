@@ -4,6 +4,62 @@ rule_files:
 evaluation_interval: 1m
 
 tests:
+  - name: account EventLog capacity and failed measurements raise alerts
+    interval: 1m
+    input_series:
+      - series: 'qx_account_event_log_storage_bytes{backend="files"}'
+        values: '100 100 100 100 100 100'
+      - series: 'qx_account_event_log_storage_warning_bytes{backend="files"}'
+        values: '100 100 100 100 100 100'
+      - series: 'qx_account_event_log_storage_metrics_available{backend="files"}'
+        values: '1 1 0 0'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: QianxingAccountEventLogCapacityHigh
+        exp_alerts:
+          - exp_labels:
+              backend: files
+              severity: warning
+              service: qianxing
+            exp_annotations:
+              summary: Qianxing account EventLogs reached the configured size warning
+              description: Configured account EventLogs use 100B; review backup and filesystem capacity. EventLog facts must not be truncated or deleted.
+      - eval_time: 3m
+        alertname: QianxingAccountEventLogMetricsUnavailable
+        exp_alerts:
+          - exp_labels:
+              backend: files
+              severity: critical
+              service: qianxing
+            exp_annotations:
+              summary: Qianxing account EventLog size could not be measured
+              description: The API failed to measure one or more configured account EventLogs; do not treat the missing size as zero.
+
+  - name: persistent filesystem free space raises an alert while healthy mounts stay quiet
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{device="/dev/vda1",fstype="ext4",mountpoint="/var/lib/postgresql"}'
+        values: '100 100 100 100 100 100'
+      - series: 'node_filesystem_size_bytes{device="/dev/vda1",fstype="ext4",mountpoint="/var/lib/postgresql"}'
+        values: '1000 1000 1000 1000 1000 1000'
+      - series: 'node_filesystem_avail_bytes{device="/dev/vda2",fstype="ext4",mountpoint="/data"}'
+        values: '500 500 500 500 500 500'
+      - series: 'node_filesystem_size_bytes{device="/dev/vda2",fstype="ext4",mountpoint="/data"}'
+        values: '1000 1000 1000 1000 1000 1000'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: QianxingStorageFilesystemSpaceLow
+        exp_alerts:
+          - exp_labels:
+              device: /dev/vda1
+              fstype: ext4
+              mountpoint: /var/lib/postgresql
+              severity: warning
+              service: qianxing
+            exp_annotations:
+              summary: Qianxing host filesystem is running low on space
+              description: Filesystem /var/lib/postgresql on /dev/vda1 has less than 15% free; check runtime and database storage before writes fail.
+
   - name: sustained pending control commands nearing capacity raise a warning
     interval: 1m
     input_series:

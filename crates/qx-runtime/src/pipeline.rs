@@ -9,18 +9,18 @@
 //! [`backend_switch`] 是打开时的 EventLog 后端切换闸门，[`fact_context`] 是
 //! 事实进入日志前的元数据与归因上下文补全，[`commit`] 是事实提交与失败回滚。
 //!
-//! # EventLog 的保留 / 归档策略（P0-2；与 Scheduler 共见 `maturity/retention_policy.yaml`）
+//! # EventLog 的保留与容量策略（P0-2；与 Scheduler 共见 `maturity/retention_policy.yaml`）
 //!
-//! 这本日志是账簿与全部内存索引的**重放源**，所以保留策略定成"只增长 + 按段归档"：
+//! 这本日志是账簿与全部内存索引的**重放源**，因此只追加、不在账本内淘汰：
 //! 1. **册内保留被禁止**：`EventLog` 不提供、也不得新增任何截断 / 淘汰 / 压缩入口——把一条活
 //!    日志变短，会让账簿重放与 `refresh_latest` 的"本地这份是不是 store 的前缀"校验同时失去
 //!    参照物。日志只增长。
-//! 2. **轮转是运维杠杆**：换一本账靠换 `log_name`（新运行写新名，旧日志原样留着供审计与重放），
-//!    而不是靠删旧事实。
-//! 3. **归档粒度是封段**：分段后端把日志切成 `storage.event_log_segment_events` 大小的段，
-//!    **只有尾段可增长、满段永远不可变**（`crates/qx-storage/src/lib.rs` 的
-//!    `active_segment_can_extend` 判据），段清单带摘要校验，所以封段就是可离线归档、可事后校验
-//!    的单元。
+//! 2. **改名不会轮转同一账户**：`log_name` 由 `account_id` 和 `venue_id` 推导，更改任一身份会开始
+//!    另一条账户账本。当前没有安全迁移连续性锚点的接口，不得把改名当成原账户的续写或轮转。
+//! 3. **容量观测不等于历史淘汰**：分段后端把日志切成
+//!    `storage.event_log_segment_events` 大小的段，**只有尾段可增长、满段永远不可变**；manifest
+//!    仍校验从序号 0 起的完整前缀，因此封段不能单独删除。文件型容量通过 API `/metrics` 暴露；
+//!    备份必须保留完整 manifest 和所有引用段，操作流程见 `deploy/observability/event-log-capacity.md`。
 //!
 //! 内存投影（`Ledger.entries` / `Oms.orders` / `ApiState.events`）的上界跟着这本日志，同一策略。
 
