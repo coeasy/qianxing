@@ -141,6 +141,7 @@ struct ConsoleSession {
 struct ConsoleSessions {
     entries: BTreeMap<String, ConsoleSession>,
     issued: u64,
+    bootstrap_consumed: bool,
 }
 
 impl ConsoleSessions {
@@ -156,6 +157,21 @@ impl ConsoleSessions {
         self.evict(now_ms);
         self.entries.insert(id.clone(), session.clone());
         (id, session)
+    }
+
+    fn issue_from_bootstrap(
+        &mut self,
+        config: &ConsoleConfig,
+        presented_token: &str,
+        now_ms: u64,
+    ) -> Option<(String, ConsoleSession)> {
+        if self.bootstrap_consumed || presented_token != config.bootstrap_token {
+            return None;
+        }
+        // Consume the process bootstrap credential while holding the same mutex that
+        // issues the session, so concurrent browser requests cannot redeem it twice.
+        self.bootstrap_consumed = true;
+        Some(self.issue(config, now_ms))
     }
 
     fn lookup(&mut self, id: &str, now_ms: u64) -> Option<ConsoleSession> {
@@ -222,7 +238,10 @@ impl ConsoleFront {
 
         if let Some(asset) = static_asset(route) {
             return match session {
-                Some(_) => (self.read_asset(asset), Vec::new()),
+                Some(_) => (
+                    self.read_asset(asset),
+                    vec![("Referrer-Policy".to_string(), "no-referrer".to_string())],
+                ),
                 None => self.bootstrap(asset, query, now_ms),
             };
         }
@@ -284,18 +303,23 @@ impl ConsoleFront {
                 Vec::new(),
             );
         };
-        if presented != self.config.bootstrap_token {
-            return (
-                json_response(403, "console_bootstrap_token_invalid"),
-                Vec::new(),
-            );
-        }
         let (id, session) = match self.lock_sessions() {
-            Ok(mut sessions) => sessions.issue(&self.config, now_ms),
+            Ok(mut sessions) => {
+                match sessions.issue_from_bootstrap(&self.config, &presented, now_ms) {
+                    Some(session) => session,
+                    None => {
+                        return (
+                            json_response(403, "console_bootstrap_token_invalid"),
+                            Vec::new(),
+                        )
+                    }
+                }
+            }
             Err(response) => return (response, Vec::new()),
         };
         let max_age = self.config.session_ttl_ms / 1000;
-        let cookies = vec![
+        let headers = vec![
+            ("Referrer-Policy".to_string(), "no-referrer".to_string()),
             (
                 "Set-Cookie".to_string(),
                 format!(
@@ -310,7 +334,7 @@ impl ConsoleFront {
                 ),
             ),
         ];
-        (self.read_asset(asset), cookies)
+        (self.read_asset(asset), headers)
     }
 
     fn lock_sessions(&self) -> Result<MutexGuard<'_, ConsoleSessions>, ApiResponse> {
@@ -767,6 +791,9 @@ mod tests {
             "登录成功必须真的把页面发出去，而不是只发 cookie"
         );
         let cookies = set_cookies(&extra);
+        assert!(extra.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("referrer-policy") && value == "no-referrer"
+        }));
         assert_eq!(cookies.len(), 2, "会话与 CSRF 各一枚: {extra:?}");
         let session_cookie = extra
             .iter()
@@ -781,6 +808,72 @@ mod tests {
         assert!(
             !csrf_cookie.1.contains("HttpOnly"),
             "CSRF cookie 必须能被页面读到，否则双提交无从发起"
+        );
+    }
+
+    #[test]
+    fn bootstrap_token_is_consumed_once_and_authenticated_page_reload_still_works() {
+        let front = front();
+        let (response, issued) =
+            front.handle(&request("GET", &format!("/?token={TOKEN}"), ""), 1_000);
+        assert_eq!(response.status, 200);
+        let cookies = set_cookies(&issued);
+        let cookie = format!(
+            "Cookie: {CONSOLE_SESSION_COOKIE}={}; {CONSOLE_CSRF_COOKIE}={}\r\n",
+            cookies[CONSOLE_SESSION_COOKIE], cookies[CONSOLE_CSRF_COOKIE]
+        );
+
+        let (reload, headers) =
+            front.handle(&request("GET", &format!("/?token={TOKEN}"), &cookie), 1_001);
+        assert_eq!(reload.status, 200, "现有会话可以重载页面");
+        assert!(headers.iter().any(|(name, value)| {
+            name.eq_ignore_ascii_case("referrer-policy") && value == "no-referrer"
+        }));
+
+        let (replay, headers) =
+            front.handle(&request("GET", &format!("/?token={TOKEN}"), ""), 1_002);
+        assert_eq!(replay.status, 403, "匿名请求不能再次兑换引导令牌");
+        assert!(replay.body.contains("console_bootstrap_token_invalid"));
+        assert!(headers.is_empty(), "拒绝重放时不签发 cookie 或头部");
+    }
+
+    #[test]
+    fn concurrent_bootstrap_requests_can_issue_only_one_session() {
+        use std::sync::{Barrier, Mutex};
+
+        let front = Arc::new(front());
+        let barrier = Arc::new(Barrier::new(8));
+        let statuses = Arc::new(Mutex::new(Vec::new()));
+        let mut workers = Vec::new();
+        for _ in 0..8 {
+            let front = Arc::clone(&front);
+            let barrier = Arc::clone(&barrier);
+            let statuses = Arc::clone(&statuses);
+            workers.push(std::thread::spawn(move || {
+                barrier.wait();
+                let (response, headers) =
+                    front.handle(&request("GET", &format!("/?token={TOKEN}"), ""), 1_000);
+                statuses
+                    .lock()
+                    .unwrap()
+                    .push((response.status, headers.len()));
+            }));
+        }
+        for worker in workers {
+            worker.join().expect("bootstrap request thread");
+        }
+        let statuses = statuses.lock().unwrap();
+        assert_eq!(
+            statuses.iter().filter(|(status, _)| *status == 200).count(),
+            1
+        );
+        assert_eq!(
+            statuses.iter().filter(|(status, _)| *status == 403).count(),
+            7
+        );
+        assert_eq!(
+            statuses.iter().filter(|(_, headers)| *headers == 3).count(),
+            1
         );
     }
 

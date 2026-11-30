@@ -67,6 +67,69 @@ test("packaged console does not invent a CSRF token when the cookie is absent", 
   assert.equal(calls[0].init.headers["X-QX-CSRF"], undefined);
 });
 
+test("successful bootstrap keeps the BFF origin and removes the one-time token from browser history", () => {
+  const replacements = [];
+  const location = {
+    origin: "http://127.0.0.1:18091",
+    pathname: "/",
+    search: "?token=secret&keep=1",
+    hash: "#research",
+  };
+  const context = {
+    location,
+    history: {
+      state: { page: 1 },
+      replaceState(state, title, target) {
+        replacements.push({ state, title, target });
+        const clean = new URL(target, location.origin);
+        location.pathname = clean.pathname;
+        location.search = clean.search;
+        location.hash = clean.hash;
+      },
+    },
+    URLSearchParams,
+    URL,
+  };
+  const base = sourceBetween("function bffEntryBase() {", "// 静态控制台没有同源 BFF");
+  const scrub = sourceBetween("function clearBootstrapTokenFromAddressBar() {", "// 静态控制台没有同源 BFF");
+  vm.runInNewContext(`${base}\n${scrub}\nglobalThis.bootstrap = { bffEntryBase, clearBootstrapTokenFromAddressBar };`, context);
+
+  assert.equal(context.bootstrap.bffEntryBase(), "http://127.0.0.1:18091");
+  assert.equal(context.bootstrap.clearBootstrapTokenFromAddressBar(), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(replacements)), [{
+    state: { page: 1 }, title: "", target: "/?keep=1#research",
+  }]);
+  assert.equal(context.bootstrap.bffEntryBase(), "");
+  assert.equal(context.bootstrap.clearBootstrapTokenFromAddressBar(), false);
+  assert.equal(replacements.length, 1, "无 token 的会话后续页无需改写历史");
+});
+
+test("bootstrap token scrubbing leaves unrelated URL data intact when the address has no query", () => {
+  const replacements = [];
+  const location = {
+    origin: "http://127.0.0.1:18091",
+    pathname: "/research",
+    search: "?view=metrics",
+    hash: "#results",
+  };
+  const context = {
+    location,
+    history: {
+      state: null,
+      replaceState(_state, _title, target) {
+        replacements.push(target);
+      },
+    },
+    URLSearchParams,
+  };
+  const scrub = sourceBetween("function clearBootstrapTokenFromAddressBar() {", "// 静态控制台没有同源 BFF");
+  vm.runInNewContext(`${scrub}\nglobalThis.scrub = clearBootstrapTokenFromAddressBar;`, context);
+
+  assert.equal(context.scrub(), false);
+  assert.deepEqual(replacements, []);
+  assert.equal(location.search, "?view=metrics");
+});
+
 function loadSampleInstaller({ connected, viaBff, response }) {
   const calls = [];
   const button = { disabled: false };
