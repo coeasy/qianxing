@@ -75,6 +75,8 @@ qx-cli strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 
 重复传入 `--signal-knob NAME=INTEGER` 即可设置多个参数。策略未使用的参数、重复参数或格式错误会在写配置前拒绝；配置随后仍走同一 Rust 回测、风控和报告链。该样例只用于本地研究，不会启用执行或连接交易所。
 
+`README.qianxing.md` 会同时写出本次实际生效的参数、各旋钮的最低有效值和参数关系；MACD 等无可调旋钮的策略会明确列出固定窗口。有效边界只是输入校验，不代表推荐的盈利参数。
+
 脚本可追加 `--json` 获得 schema v1 初始化结果：JSON 给出运行时配置、BarFrame、README、复制资产和可选项目清单的绝对路径，以及 `next_command` 参数数组。成功时 stdout 只有 JSON；失败时退出码为 2，stderr 返回带错误码的 JSON。消费端可直接用数组启动下一条 `strategy backtest` 命令，无需解析人类提示文本。
 
 脚本或 SDK 可通过 `qx-cli strategy list --json`（或 `qx-cli builtin-strategies --json`）读取同一份 schema v1 目录；它提供策略名称、说明、实际可用的回测入口、信号参数列表，以及 `research_guidance` 中的策略类别、OHLCV 数据要求、目标信号合同和实现限制。`signal_parameters` 还给出每个实际生效旋钮的默认值、最低有效值、单位与参数关系；MACD 的固定窗口通过 `fixed_signal_parameters` 暴露。这些是代码接受边界与默认配置，不是推荐收益参数或盈利保证。stdout 只包含 JSON。目录里的费用、仓位、风控和撮合提示不会替代具体运行配置，也不表示该策略已通过任何交易所实盘验收。
