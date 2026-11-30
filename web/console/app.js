@@ -1106,11 +1106,11 @@ async function refreshPublicMarketProviders() {
     if (frequencies.includes(prior)) frequencySelect.value = prior;
     else if (frequencies.length > 0) frequencySelect.value = frequencies[0];
     if (state.publicBarProviders.length === 0 || frequencies.length === 0) {
-      status.textContent = "没有声明 crypto / Bar / public / 历史数据能力的 Provider。请在服务端配置只读公开行情 Provider 后重试。";
+      status.textContent = "没有声明 crypto / Bar / public / 历史数据能力的 Provider。请展开下方“快速配置步骤”配置只读行情源；当前检查没有请求交易所。";
       return false;
     }
     const sources = state.publicBarProviders.map((provider) => `${provider.provider_id}（${provider.frequencies.join(", ")}）`);
-    status.textContent = `发现 ${state.publicBarProviders.length} 个公开行情源：${sources.join("；")}。支持周期：${frequencies.join(", ")}。`;
+    status.textContent = `读取到 ${state.publicBarProviders.length} 个声明为公开历史行情的 Provider：${sources.join("；")}。支持周期：${frequencies.join(", ")}。这里只检查配置声明，连通性会在点击“获取公共行情并回测”后验证。`;
     return true;
   } catch (error) {
     state.publicBarProviders = [];
