@@ -299,7 +299,7 @@ impl ConsumerStateStore for FileConsumerStateStore {
                     .filter(|record| record.group_id == group_id && record.event_id == event_id),
             );
         }
-        result.sort_by(|left, right| right.attempts.cmp(&left.attempts));
+        result.sort_by_key(|record| std::cmp::Reverse(record.attempts));
         result.truncate(limit);
         Ok(result)
     }
