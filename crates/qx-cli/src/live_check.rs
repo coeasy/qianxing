@@ -23,6 +23,27 @@ pub(crate) fn push_live_check(
     }));
 }
 
+/// A live-check file reference is usable only when the current process can open a regular file.
+/// `Path::exists()` collapses metadata errors and also treats directories as existing files, so
+/// it can report a false pass for a certificate path or market specification.
+fn open_regular_file(path: &Path) -> Result<(), String> {
+    // Check the path before opening it: opening a FIFO for reading can block indefinitely when
+    // it has no writer. The handle metadata check below still verifies the opened target.
+    let path_metadata =
+        std::fs::metadata(path).map_err(|error| format!("无法读取路径属性: {error}"))?;
+    if !path_metadata.is_file() {
+        return Err("路径不是普通文件".into());
+    }
+    let file = std::fs::File::open(path).map_err(|error| format!("无法打开文件: {error}"))?;
+    let metadata = file
+        .metadata()
+        .map_err(|error| format!("无法读取文件属性: {error}"))?;
+    if !metadata.is_file() {
+        return Err("路径不是普通文件".into());
+    }
+    Ok(())
+}
+
 pub(crate) fn collect_live_check_report(path: &Path) -> Result<serde_json::Value, String> {
     let config = read_runtime_config(path)?;
     let fingerprint = config.fingerprint()?;
@@ -126,21 +147,21 @@ pub(crate) fn collect_live_check_report(path: &Path) -> Result<serde_json::Value
         ),
     ] {
         match configured {
-            Some(file) if resolve_runtime_relative_path(path, file).exists() => push_live_check(
-                &mut checks,
-                label,
-                "pass",
-                resolve_runtime_relative_path(path, file)
-                    .display()
-                    .to_string(),
-            ),
             Some(file) => {
-                let message = format!(
-                    "{label} 文件不存在: {}",
-                    resolve_runtime_relative_path(path, file).display()
-                );
-                push_live_check(&mut checks, label, "fail", &message);
-                failures.push(message);
+                let file_path = resolve_runtime_relative_path(path, file);
+                match open_regular_file(&file_path) {
+                    Ok(()) => {
+                        push_live_check(&mut checks, label, "pass", file_path.display().to_string())
+                    }
+                    Err(reason) => {
+                        let message = format!(
+                            "{label} 不是当前进程可读的普通文件: {} ({reason})",
+                            file_path.display()
+                        );
+                        push_live_check(&mut checks, label, "fail", &message);
+                        failures.push(message);
+                    }
+                }
             }
             None => {
                 let message = format!("{label} 未配置");
@@ -174,26 +195,27 @@ pub(crate) fn collect_live_check_report(path: &Path) -> Result<serde_json::Value
             }
             let spec = worker.instrument_spec_path.as_deref().unwrap_or_default();
             let spec_path = resolve_runtime_relative_path(path, spec);
-            if spec.is_empty() || !spec_path.exists() {
-                let message = format!(
-                    "{} instrument_spec_path 不可用: {}",
-                    worker.id,
-                    spec_path.display()
-                );
-                push_live_check(
-                    &mut checks,
-                    format!("worker[{}].instrument_spec", worker.id),
-                    "fail",
-                    &message,
-                );
-                failures.push(message);
+            let check_name = format!("worker[{}].instrument_spec", worker.id);
+            match if spec.is_empty() {
+                Err("未配置 instrument_spec_path".into())
             } else {
-                push_live_check(
+                open_regular_file(&spec_path)
+            } {
+                Ok(()) => push_live_check(
                     &mut checks,
-                    format!("worker[{}].instrument_spec", worker.id),
+                    check_name,
                     "pass",
                     spec_path.display().to_string(),
-                );
+                ),
+                Err(reason) => {
+                    let message = format!(
+                        "{} instrument_spec_path 不可用: {} ({reason})",
+                        worker.id,
+                        spec_path.display()
+                    );
+                    push_live_check(&mut checks, check_name, "fail", &message);
+                    failures.push(message);
+                }
             }
             if worker.max_order_notional_raw.is_none() || worker.max_position_notional_raw.is_none()
             {
