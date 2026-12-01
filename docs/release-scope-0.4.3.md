@@ -13,12 +13,12 @@
 - **Console 运维总览：** 只读汇总服务健康、账户快照、最近收到的实时事件、持久化对账报告与策略 worker 阻塞原因；账户快照显示 `as_of` 年龄，事件摘要显示来源、序号与浏览器接收年龄；缺失或不完整事实显示为未知，分面刷新失败不会抹掉已经读取成功的面板。
 - **运行时能力与产品矩阵对齐：** CI 交叉检查 Binance Spot/CCXT adapter 实际使用的 scalar order gates 与产品能力目录；OCO 保持独立订单组范围。C++ 示例回退依赖固定版本和 SHA-256 的源码归档。
 - **更完整的只读行情研究：** CLI/Python 首跑覆盖 OKX、Bitget、Binance 永续及 Binance Spot 公共 K 线，并生成可复核回测报告；这些路径不读取私有凭据、不提交订单。
-- **回测与运行时修正：** 修复 VWAP 与 Keltner ATR 的计算边界；补充策略信号、输入身份与快照校验；改进订单恢复索引及 PostgreSQL EventLog 尾部读取；Bitget OCO 的双腿成交和子单身份缺失会保留人工对账状态并给出诊断。
+- **回测与运行时修正：** 修复 VWAP 与 Keltner ATR 的计算边界；补充策略信号、输入身份与快照校验；合并后的目标仓位保留每条信号的策略身份、贡献数量、优先级和原样 confidence 诊断值，并兼容旧序列化数据；改进订单恢复索引及 PostgreSQL EventLog 尾部读取；Bitget OCO 的双腿成交和子单身份缺失会保留人工对账状态并给出诊断。
 - **发布一致性：** tag 工作流固定来源提交，先逐文件比较 Release 草稿与即将上传的 wheel，再从 PyPI 官方文件地址回读三平台 wheel 核对字节；回读证据加入 Release 并刷新 SHA-256 清单。相同 tag 重跑只在 PyPI 已有三份完全一致文件时继续，缺文件或字节冲突都会阻止公开 Release。
 
-## 当前合并状态（2026-12-02）
+## 合并状态记录（2026-12-02，PR #111 合并后）
 
-PR [#104](https://github.com/coeasy/qianxing/pull/104) 至 [#108](https://github.com/coeasy/qianxing/pull/108) 均已合并到 `main`；PR #108 合并提交与当前 main 均为 `4944026b795ff6deb32f03185b2645d37f9663b5`。PR #108 CI [run #46686502933](https://github.com/coeasy/qianxing/actions/runs/46686502933) 的 43/43 检查通过，OKX、Bitget、Binance Spot 公共行情验收 [run #46686503671](https://github.com/coeasy/qianxing/actions/runs/46686503671) 的 3/3 检查通过。Binance testnet 凭据型步骤因未配置凭据而跳过，不计作 testnet 通过。
+PR [#104](https://github.com/coeasy/qianxing/pull/104) 至 [#109](https://github.com/coeasy/qianxing/pull/109) 及代码 PR [#111](https://github.com/coeasy/qianxing/pull/111) 已合并到 `main`；本记录以 PR #111 合并提交 `5b6c5f7be6342b3e93f91b811336598dbf11188e` 为代码基线，PR #110 是本次审计文档更新。PR #108 CI [run #46686502933](https://github.com/coeasy/qianxing/actions/runs/46686502933) 的 43/43 检查通过，OKX、Bitget、Binance Spot 公共行情验收 [run #46686503671](https://github.com/coeasy/qianxing/actions/runs/46686503671) 的 3/3 检查通过。PR #109 本地 Console 合同检查 35/35 通过、公共行情验收 [run #46699150604](https://github.com/coeasy/qianxing/actions/runs/46699150604) 成功；其 main CI [run #46705162258](https://github.com/coeasy/qianxing/actions/runs/46705162258) 为 37/39 项成功、无代码失败，macOS Python 3.11 和 3.13 消费检查因未获 runner 而取消。PR #111 CI [run #46710598959](https://github.com/coeasy/qianxing/actions/runs/46710598959) 最终为 38/39 项成功；唯一未完成项是 macOS Python 3.12 wheel 消费检查，两次重跑均排队 15 分钟后在零步骤处取消，runner 未分配。其余 macOS wheel 构建及 Python 版本、Windows/Linux wheel 消费、Rust 与 Paper 合同均通过；性能门禁第一次报告 64 条 Ledger 微基准的单项波动，同机配对复测通过且未发现超阈回归。PR #111 合并后主线 CI [run #46731658303](https://github.com/coeasy/qianxing/actions/runs/46731658303) 已启动，记录时尚未结束。Binance testnet 凭据型步骤因未配置凭据而跳过，不计作 testnet 通过。
 
 这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读、crates.io clean consumer 和授权 testnet 验收仍需在相应发行/凭据条件具备后完成。
 
