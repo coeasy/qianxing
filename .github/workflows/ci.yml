@@ -293,8 +293,11 @@ jobs:
           pattern: architecture-shard-*
           path: target/architecture-shards
           merge-multiple: true
-      - name: Test architecture source inventory glob semantics
-        run: python3 -m unittest tools.test_architecture_file_inventory
+      - name: Test architecture inventory and silent-suppression mutations
+        run: >-
+          python3 -m unittest
+          tools.test_architecture_file_inventory
+          tools.test_architecture_silent_suppression
       - name: Verify complete architecture gate coverage
         run: python3 tools/verify_architecture_shards.py target/architecture-shards 4
 
