@@ -1,14 +1,18 @@
 //! Bounded parameter experiments over the shared Rust Tick/OrderBook use case.
 
-use super::artifacts::read_text;
+use super::artifacts::{equity_series, read_text};
 use super::experiment_grid::{
     apply_depth_parameters, expand_grid, normalized_strategy, validate_depth_grid,
     validate_experiment_id,
 };
 use super::experiment_spec_artifact::{serialize_experiment_input, write_spec_artifact};
+use super::experiment_split::{
+    experiment_folds, summarize_folds, window_max_drawdown_bps, window_return_bps,
+    ExperimentFoldReport, ExperimentOutOfSampleReport, FoldRanges,
+};
 use super::guard::guard_panics;
 use super::run_depth_backtest::{run_inner, run_inner_with_experiment_strategy};
-use super::{attach, ExperimentParameterSpace};
+use super::{attach, ExperimentParameterSpace, ExperimentSplitPlan};
 use crate::run_handle::CancellationToken;
 use crate::{
     AppError, AppErrorCategory, CallerCapability, DepthBacktestOutcome, DepthBacktestSpec,
@@ -44,6 +48,11 @@ pub struct RunDepthExperimentSpec {
     /// Optional strategy-selection dimension. Empty preserves the legacy spec fingerprint.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub strategy_kinds: Vec<BuiltinStrategyKind>,
+    /// Optional snapshot-indexed training/test evaluation; omitted preserves legacy ranking.
+    /// Each candidate still processes the full input chronologically; the declared windows
+    /// select and report metrics from its persisted equity curve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_plan: Option<ExperimentSplitPlan>,
 }
 
 impl RunDepthExperimentSpec {
@@ -69,6 +78,9 @@ impl RunDepthExperimentSpec {
             )));
         }
         validate_experiment_id(&self.experiment_id)?;
+        if let Some(split_plan) = &self.split_plan {
+            split_plan.validate().map_err(invalid)?;
+        }
         let mut kinds = if self.strategy_kinds.is_empty() {
             vec![self.base.strategy.kind]
         } else {
@@ -213,6 +225,15 @@ pub struct DepthExperimentRankedCandidate {
     pub result_hash: String,
 }
 
+/// Ranking metrics use the full input for legacy runs and the first training window when
+/// `split_plan` is configured. Walk-forward selections for later windows live in OOS folds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DepthExperimentRankingBasis {
+    /// Rank candidates using only the first training window; later fold selections live in OOS.
+    FirstTrainingWindow,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunDepthExperimentResult {
     pub schema_version: u32,
@@ -224,6 +245,10 @@ pub struct RunDepthExperimentResult {
     pub failed_candidates: usize,
     pub candidates: Vec<DepthExperimentCandidate>,
     pub ranking: Vec<DepthExperimentRankedCandidate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ranking_basis: Option<DepthExperimentRankingBasis>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_sample: Option<ExperimentOutOfSampleReport>,
     pub artifact_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canonical_run_spec_json: Option<String>,
@@ -329,6 +354,11 @@ fn run_depth_experiment_inner(
             "Tick/OrderBook 参数实验至少需要一份盘口快照",
         ));
     }
+    let split_folds = spec
+        .split_plan
+        .as_ref()
+        .map(|plan| experiment_folds(plan, frame.snapshots.len()))
+        .transpose()?;
     let input_data_fingerprint = format!("depth-frame-fnv1a64:{:016x}", frame.input_hash());
     let quality = spec
         .base
@@ -484,43 +514,66 @@ fn run_depth_experiment_inner(
         });
     }
 
-    let mut ranking = candidates
-        .iter()
-        .filter_map(|candidate| {
-            candidate.outcome.as_ref().map(|outcome| {
-                (
-                    candidate.ordinal,
-                    outcome.run_id.clone(),
-                    outcome.return_bps,
-                    outcome.max_drawdown_bps,
-                    outcome.result_hash.clone(),
+    let (ranking, ranking_basis, out_of_sample) = match spec.split_plan.as_ref() {
+        Some(_) => {
+            let Some((ranking, out_of_sample)) = evaluate_depth_split(
+                split_folds
+                    .as_deref()
+                    .ok_or_else(|| invariant("盘口样本外切分计划缺少已验证窗口"))?,
+                frame.snapshots.len(),
+                &candidates,
+                cancellation,
+            )?
+            else {
+                return Ok(None);
+            };
+            (
+                ranking,
+                Some(DepthExperimentRankingBasis::FirstTrainingWindow),
+                Some(out_of_sample),
+            )
+        }
+        None => {
+            let mut ranking = candidates
+                .iter()
+                .filter_map(|candidate| {
+                    candidate.outcome.as_ref().map(|outcome| {
+                        (
+                            candidate.ordinal,
+                            outcome.run_id.clone(),
+                            outcome.return_bps,
+                            outcome.max_drawdown_bps,
+                            outcome.result_hash.clone(),
+                        )
+                    })
+                })
+                .collect::<Vec<_>>();
+            ranking.sort_by(|left, right| {
+                right
+                    .2
+                    .cmp(&left.2)
+                    .then_with(|| left.3.cmp(&right.3))
+                    .then_with(|| left.0.cmp(&right.0))
+            });
+            let ranking = ranking
+                .into_iter()
+                .enumerate()
+                .map(
+                    |(index, (ordinal, run_id, return_bps, max_drawdown_bps, result_hash))| {
+                        DepthExperimentRankedCandidate {
+                            rank: index + 1,
+                            ordinal,
+                            run_id,
+                            return_bps,
+                            max_drawdown_bps,
+                            result_hash,
+                        }
+                    },
                 )
-            })
-        })
-        .collect::<Vec<_>>();
-    ranking.sort_by(|left, right| {
-        right
-            .2
-            .cmp(&left.2)
-            .then_with(|| left.3.cmp(&right.3))
-            .then_with(|| left.0.cmp(&right.0))
-    });
-    let ranking = ranking
-        .into_iter()
-        .enumerate()
-        .map(
-            |(index, (ordinal, run_id, return_bps, max_drawdown_bps, result_hash))| {
-                DepthExperimentRankedCandidate {
-                    rank: index + 1,
-                    ordinal,
-                    run_id,
-                    return_bps,
-                    max_drawdown_bps,
-                    result_hash,
-                }
-            },
-        )
-        .collect::<Vec<_>>();
+                .collect::<Vec<_>>();
+            (ranking, None, None)
+        }
+    };
     let succeeded_candidates = ranking.len();
     let result = RunDepthExperimentResult {
         schema_version: RUN_DEPTH_EXPERIMENT_SCHEMA_VERSION,
@@ -532,6 +585,8 @@ fn run_depth_experiment_inner(
         failed_candidates: total - succeeded_candidates,
         candidates,
         ranking,
+        ranking_basis,
+        out_of_sample,
         artifact_path: artifact_path.clone(),
         canonical_run_spec_json: Some(canonical_json.clone()),
         canonical_run_spec_fingerprint: Some(canonical_fingerprint.clone()),
@@ -583,6 +638,142 @@ fn run_depth_experiment_inner(
         }
     };
     Ok(Some(persisted))
+}
+
+/// Read verified-run equity artifacts, select within each training window, and report the
+/// selected candidate's held-out return. Test metrics do not influence candidate selection.
+fn evaluate_depth_split(
+    folds: &[FoldRanges],
+    total_snapshots: usize,
+    candidates: &[DepthExperimentCandidate],
+    cancellation: Option<&CancellationToken>,
+) -> Result<
+    Option<(
+        Vec<DepthExperimentRankedCandidate>,
+        ExperimentOutOfSampleReport,
+    )>,
+    AppError,
+> {
+    let mut equity_by_ordinal = BTreeMap::new();
+    for candidate in candidates {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Ok(None);
+        }
+        let Some(outcome) = candidate.outcome.as_ref() else {
+            continue;
+        };
+        let payload = read_text(&outcome.artifacts.equity)?;
+        let equity = equity_series(&payload).ok_or_else(|| {
+            AppError::new(
+                AppErrorCategory::StorageFailure,
+                format!("深度候选权益曲线无法解析: {}", outcome.artifacts.equity),
+            )
+        })?;
+        if equity.len() != total_snapshots {
+            return Err(invariant(format!(
+                "深度候选 {} 的权益点数 {} 与输入快照数 {total_snapshots} 不一致，无法按快照序号切分",
+                candidate.ordinal,
+                equity.len()
+            )));
+        }
+        if equity.iter().any(|value| *value <= 0) {
+            return Err(invariant(format!(
+                "深度候选 {} 的权益曲线包含非正权益，无法计算切分收益",
+                candidate.ordinal
+            )));
+        }
+        equity_by_ordinal.insert(candidate.ordinal, equity);
+    }
+    if equity_by_ordinal.is_empty() {
+        return Err(AppError::new(
+            AppErrorCategory::FidelityInsufficient,
+            "盘口样本外评估至少需要一个成功候选",
+        ));
+    }
+
+    let mut reports = Vec::with_capacity(folds.len());
+    let mut first_fold_ranking = None;
+    for (fold_index, ranges) in folds.iter().copied().enumerate() {
+        if cancellation.is_some_and(CancellationToken::is_cancelled) {
+            return Ok(None);
+        }
+        let mut training_ranking = candidates
+            .iter()
+            .filter_map(|candidate| {
+                let outcome = candidate.outcome.as_ref()?;
+                let equity = equity_by_ordinal.get(&candidate.ordinal)?;
+                Some((
+                    candidate.ordinal,
+                    outcome.run_id.clone(),
+                    window_return_bps(equity, ranges.train[0], ranges.train[1]),
+                    window_max_drawdown_bps(equity, ranges.train[0], ranges.train[1]),
+                    outcome.result_hash.clone(),
+                ))
+            })
+            .collect::<Vec<_>>();
+        training_ranking.sort_by(|left, right| {
+            right
+                .2
+                .cmp(&left.2)
+                .then_with(|| left.3.cmp(&right.3))
+                .then_with(|| left.0.cmp(&right.0))
+        });
+        let Some((selected_ordinal, _, _, selected_drawdown, _)) = training_ranking.first() else {
+            continue;
+        };
+        if fold_index == 0 {
+            first_fold_ranking = Some(
+                training_ranking
+                    .iter()
+                    .enumerate()
+                    .map(
+                        |(index, (ordinal, run_id, return_bps, max_drawdown_bps, result_hash))| {
+                            DepthExperimentRankedCandidate {
+                                rank: index + 1,
+                                ordinal: *ordinal,
+                                run_id: run_id.clone(),
+                                return_bps: *return_bps,
+                                max_drawdown_bps: *max_drawdown_bps,
+                                result_hash: result_hash.clone(),
+                            }
+                        },
+                    )
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let selected = candidates
+            .iter()
+            .find(|candidate| candidate.ordinal == *selected_ordinal)
+            .ok_or_else(|| invariant("盘口样本外选择引用了不存在的候选"))?;
+        let equity = equity_by_ordinal
+            .get(selected_ordinal)
+            .ok_or_else(|| invariant("盘口样本外选择缺少候选权益序列"))?;
+        reports.push(ExperimentFoldReport {
+            fold: fold_index + 1,
+            train_range: [ranges.train[0] as u64, ranges.train[1] as u64],
+            test_range: [ranges.test[0] as u64, ranges.test[1] as u64],
+            purge_range: (ranges.purge[0] < ranges.purge[1])
+                .then_some([ranges.purge[0] as u64, ranges.purge[1] as u64]),
+            embargo_range: (ranges.embargo[0] < ranges.embargo[1])
+                .then_some([ranges.embargo[0] as u64, ranges.embargo[1] as u64]),
+            selected_ordinal: *selected_ordinal,
+            selected_strategy_kind: selected.strategy_kind.clone(),
+            selected_parameters: selected.parameters.clone(),
+            in_sample_return_bps: window_return_bps(equity, ranges.train[0], ranges.train[1]),
+            selected_training_robustness_score_bps: None,
+            selected_training_max_drawdown_bps: Some(*selected_drawdown),
+            max_training_drawdown_bps: None,
+            out_of_sample_return_bps: window_return_bps(equity, ranges.test[0], ranges.test[1]),
+        });
+    }
+    if reports.is_empty() {
+        return Err(AppError::new(
+            AppErrorCategory::FidelityInsufficient,
+            "盘口样本外评估没有成功候选或完整训练/测试窗口",
+        ));
+    }
+    let ranking = first_fold_ranking.ok_or_else(|| invariant("盘口样本外报告缺少首折训练排名"))?;
+    Ok(Some((ranking, summarize_folds(reports))))
 }
 
 fn invalid(message: impl Into<String>) -> AppError {

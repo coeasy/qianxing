@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://qianxing.local/schemas/run-depth-experiment-spec-v1.json",
   "title": "Qianxing RunDepthExperimentSpec v1",
-  "description": "Bounded candidate experiment input for DepthBacktestSpec; runtime validation enforces parameter applicability and a total candidate limit of 256.",
+  "description": "Bounded candidate experiment input for DepthBacktestSpec; optional snapshot-indexed walk-forward evaluation selects on training windows and reports held-out windows.",
   "type": "object",
   "required": [
     "schema_version",
@@ -50,6 +50,16 @@
           "volatility_breakout"
         ]
       }
+    },
+    "split_plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExperimentSplitPlan"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -1380,6 +1390,29 @@
         }
       },
       "additionalProperties": false
+    },
+    "ExperimentSplitPlan": {
+      "type": "object",
+      "required": ["train_bars", "test_bars", "walk_forward", "step_bars"],
+      "properties": {
+        "train_bars": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
+        "test_bars": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
+        "walk_forward": {"type": "boolean"},
+        "step_bars": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "purge_bars": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "embargo_bars": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties": {"walk_forward": {"const": true}}, "required": ["walk_forward"]},
+          "then": {"properties": {"step_bars": {"minimum": 1}, "embargo_bars": {"minimum": 0}}}
+        },
+        {
+          "if": {"properties": {"walk_forward": {"const": false}}, "required": ["walk_forward"]},
+          "then": {"properties": {"step_bars": {"const": 0}, "embargo_bars": {"const": 0}}}
+        }
+      ]
     },
     "ExactTradingRules": {
       "type": "object",

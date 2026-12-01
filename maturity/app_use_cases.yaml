@@ -85,8 +85,8 @@ use_cases:
     error_categories: "AppErrorCategory 八类；候选失败隔离，整体规格/存储错误由用例返回"
     capability_level: "R"
   - name: run_depth_experiment
-    input_schema: "RunDepthExperimentSpec v1（DepthBacktestSpec + 内置信号参数网格，可选 strategy_kinds 与参数网格笛卡尔组合；或 market_making_* 做市参数网格；本地 Rust/Python 可用 StrategyArtifactIdentity + strategy factory 为每个 Tick/OrderBook 候选创建新策略，不能与 strategy_kinds 混用；最多 256 候选）"
-    output_schema: "run-depth-experiment-result-v1（逐候选策略 kind/参数/结果/错误 + 收益降序、回撤升序确定性排名；报告绑定 CanonicalRunSpec、输入帧指纹、不可变报告 ArtifactRef、输入规格 sidecar、RunManifest 与 RunRecord V2；schemas/run-depth-experiment-result-v1.json）"
+    input_schema: "RunDepthExperimentSpec v1（DepthBacktestSpec + 内置信号参数网格，可选 strategy_kinds 与参数网格笛卡尔组合；或 market_making_* 做市参数网格；本地 Rust/Python 可用 StrategyArtifactIdentity + strategy factory 为每个 Tick/OrderBook 候选创建新策略，不能与 strategy_kinds 混用；可选按快照序号切分的 train/OOS 与 walk-forward/purge/embargo；最多 256 候选）"
+    output_schema: "run-depth-experiment-result-v1（逐候选策略 kind/参数/结果/错误 + 收益降序、回撤升序确定性排名；配置 split_plan 时排名使用首训练窗并输出逐折 OOS；报告绑定 CanonicalRunSpec、输入帧指纹、不可变报告 ArtifactRef、输入规格 sidecar、RunManifest 与 RunRecord V2；schemas/run-depth-experiment-result-v1.json）"
     capability: "RESEARCH"
     idempotency_key: "experiment_id + 完整规格指纹；自定义策略实验另绑定 StrategyArtifactIdentity ID/version/SHA-256；不同规格/源码在启动候选前拒绝"
     cancellation: "RunDepthExperimentSpec::start 与 start_with_strategy_factory 在候选间及 Tick/快照内核循环协作取消，不发布部分实验报告"

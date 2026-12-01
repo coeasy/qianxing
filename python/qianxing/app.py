@@ -1767,6 +1767,7 @@ class RunDepthExperimentSpec:
     parameter_space: tuple[ExperimentParameterSpace, ...]
     schema_version: int = 1
     strategy_kinds: tuple[str, ...] = ()
+    split_plan: ExperimentSplitPlan | None = None
 
     def to_dict(self) -> dict[str, Any]:
         value = {
@@ -1777,6 +1778,8 @@ class RunDepthExperimentSpec:
         }
         if self.strategy_kinds:
             value["strategy_kinds"] = sorted(self.strategy_kinds)
+        if self.split_plan is not None:
+            value["split_plan"] = self.split_plan.to_dict()
         return value
 
 
@@ -2343,6 +2346,8 @@ class RunDepthExperimentResult:
     run_manifest: str | None = None
     run_record: str | None = None
     artifact_locations: dict[str, str] | None = None
+    ranking_basis: str | None = None
+    out_of_sample: ExperimentOutOfSampleReport | None = None
 
     @classmethod
     def from_dict(cls, value: dict[str, Any]) -> "RunDepthExperimentResult":
@@ -2364,6 +2369,12 @@ class RunDepthExperimentResult:
             run_manifest=value.get("run_manifest"),
             run_record=value.get("run_record"),
             artifact_locations=value.get("artifact_locations"),
+            ranking_basis=value.get("ranking_basis"),
+            out_of_sample=(
+                ExperimentOutOfSampleReport.from_dict(value["out_of_sample"])
+                if value.get("out_of_sample") is not None
+                else None
+            ),
         )
 
 

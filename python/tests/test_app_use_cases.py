@@ -2851,11 +2851,21 @@ class AppUseCaseTests(unittest.TestCase):
             "experiment_id": "python-tick-grid",
             "base": {**payload, "run_id": "unused-python-tick-grid"},
             "parameter_space": [{"name": "quantity_raw", "values": [1_000_000_000, 2_000_000_000]}],
+            "split_plan": {
+                "train_bars": 18,
+                "test_bars": 8,
+                "walk_forward": True,
+                "step_bars": 11,
+                "purge_bars": 2,
+                "embargo_bars": 3,
+            },
         }
         depth_experiment = self.bridge.run_depth_experiment(depth_experiment_payload)
         self.assertEqual(depth_experiment["completed_candidates"], 2)
         self.assertEqual(depth_experiment["failed_candidates"], 0)
         self.assertEqual(depth_experiment["succeeded_candidates"], 2)
+        self.assertEqual(depth_experiment["ranking_basis"], "first_training_window")
+        self.assertEqual(len(depth_experiment["out_of_sample"]["folds"]), 2)
         self.assertTrue(Path(depth_experiment["artifact_path"]).is_file())
         self.assertTrue(Path(depth_experiment["artifact_locations"]["experiment_input"]).is_file())
         from jsonschema import Draft202012Validator
@@ -2885,6 +2895,7 @@ class AppUseCaseTests(unittest.TestCase):
         from qianxing import (
             AsyncCoreClient,
             ExperimentParameterSpace,
+            ExperimentSplitPlan,
             RunDepthExperimentSpec,
             run_depth_backtest_with_strategy,
             run_depth_backtest_with_strategy_slots,
@@ -2910,9 +2921,12 @@ class AppUseCaseTests(unittest.TestCase):
                 ),
             ),
             parameter_space=(ExperimentParameterSpace("quantity_raw", (1_000_000_000,)),),
+            split_plan=ExperimentSplitPlan(train_bars=20, test_bars=10),
         )
         typed_result = run_depth_experiment(typed_depth_experiment)
         self.assertEqual(typed_result.succeeded_candidates, 1)
+        self.assertEqual(typed_result.ranking_basis, "first_training_window")
+        self.assertEqual(len(typed_result.out_of_sample.folds), 1)
         selected_depth_strategies = (
             "sma_cross", "ema_cross", "macd", "rsi", "bollinger",
             "donchian_breakout", "momentum", "mean_reversion", "grid", "atr_trend",

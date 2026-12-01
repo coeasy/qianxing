@@ -190,6 +190,17 @@ pub(super) fn publish_depth_experiment_artifact(
 pub(super) fn validate_depth_experiment_result(
     result: &RunDepthExperimentResult,
 ) -> Result<(), AppError> {
+    if result.out_of_sample.is_some()
+        != matches!(
+            result.ranking_basis,
+            Some(super::DepthExperimentRankingBasis::FirstTrainingWindow)
+        )
+    {
+        return Err(AppError::new(
+            AppErrorCategory::StorageFailure,
+            "深度实验样本外报告必须与 first_training_window 排名口径同时出现",
+        ));
+    }
     match (
         result.canonical_run_spec_json.as_deref(),
         result.canonical_run_spec_fingerprint.as_deref(),

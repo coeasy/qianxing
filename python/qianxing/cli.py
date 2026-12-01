@@ -1795,10 +1795,11 @@ def _dispatch_command(argv: Sequence[str] | None = None) -> int:
                             message,
                             payload={"category": "INVALID_INPUT", "message": message},
                         )
-                    print(
-                        "[建议] RunDepthExperimentSpec 没有训练/样本外切分；当前排名只表示该深度输入上的样本内候选排序。",
-                        file=sys.stderr,
-                    )
+                    if payload.get("split_plan") is None:
+                        print(
+                            "[建议] RunDepthExperimentSpec 没有训练/样本外切分；当前排名只表示该深度输入上的样本内候选排序。",
+                            file=sys.stderr,
+                        )
                     result = run_depth_experiment_with_strategy(
                         payload,
                         factory,
