@@ -24,12 +24,40 @@ pub(crate) fn market_spec_with_margin(
     let market = spec_path
         .map(|spec_path| {
             let payload = read_example_json(spec_path, &format!("{label} market spec "))?;
-            serde_json::from_str::<serde_json::Value>(&payload).map_err(|error| {
+            let market = serde_json::from_str::<serde_json::Value>(&payload).map_err(|error| {
                 format!(
                     "{label} market spec JSON 无效 {}: {error}",
                     spec_path.display()
                 )
-            })
+            })?;
+            if market.get("kind").and_then(serde_json::Value::as_str)
+                == Some("qianxing_market_spec_set")
+            {
+                if market
+                    .get("schema_version")
+                    .and_then(serde_json::Value::as_u64)
+                    != Some(1)
+                {
+                    return Err(format!(
+                        "{label} market spec 集合版本不受支持 {}",
+                        spec_path.display()
+                    ));
+                }
+                let instrument_key = instrument.to_string();
+                market
+                    .get("markets")
+                    .and_then(serde_json::Value::as_object)
+                    .and_then(|markets| markets.get(&instrument_key))
+                    .cloned()
+                    .ok_or_else(|| {
+                        format!(
+                            "{label} market spec 集合缺少完整标的 {instrument_key}: {}",
+                            spec_path.display()
+                        )
+                    })
+            } else {
+                Ok(market)
+            }
         })
         .transpose()?;
     qx_app::backtest_market_spec_binding(instrument, market.as_ref()).map_err(|error| {

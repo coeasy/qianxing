@@ -486,7 +486,7 @@ fn run_init_with_profile_selection(
     let project_manifest =
         write_init_project_manifest(output, project_root, profile_name, &config, force)?;
     let backtest_step = init_guidance::init_backtest_step(project_root, output, &config);
-    let flow_tail = init_guidance::init_flow_tail(output, profile_name, &config);
+    let flow_tail = init_guidance::init_flow_tail(output, profile_name, backtest_step.is_some());
     if force || !readme_path.exists() {
         std::fs::write(
             &readme_path,
@@ -879,7 +879,7 @@ pub(crate) fn run_strategy_init(
     let readme_path = project_root.join("README.qianxing.md");
     if force || !readme_path.exists() {
         let backtest_step = init_guidance::init_backtest_step(project_root, output, &config);
-        let flow_tail = init_guidance::init_flow_tail(output, "builtin", &config);
+        let flow_tail = init_guidance::init_flow_tail(output, "builtin", backtest_step.is_some());
         std::fs::write(
             &readme_path,
             init_guidance::init_readme(

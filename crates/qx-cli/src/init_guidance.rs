@@ -9,8 +9,8 @@
 //!   的第二句必然是 command not found。
 //! - #261 收尾命令：这里曾对 7 个 profile 一律印 `paper-check <runtime>`，但只有 `paper` 模板
 //!   带着启用的 Scheduler worker，其余 profile 照抄必然撞上「Paper 主链路缺少启用的 Scheduler
-//!   worker」并以 2 退出。现在分三支：paper 印 `paper-check`，带行情夹具的印 `report --json`
-//!   （读上一条回测刚写出的摘要），连 BarFrame 都没复制的不印收尾行——宁缺不错。
+//!   worker」并以 2 退出。paper 印 `paper-check`；只有确认存在可运行回测命令时才印 `report --json`
+//!   （读上一条回测刚写出的摘要），避免无行情输入的 profile 指向孤立报告命令。
 
 use std::path::Path;
 
@@ -36,8 +36,9 @@ pub(crate) fn command_path(path: &Path) -> String {
 ///
 /// 以前 7 个 profile 打印同一行 `backtest <runtime> qianxing.bar-frame.example.json
 /// qianxing.binance.spot.spec.json`，而 `base`/`paper` 没绑策略（必报"跨语言回测必须配置
-/// strategy.python_module…"），`ccxt`/`multi-venue` 连 BarFrame 都没复制（必报"找不到文件"）。
-/// 首屏命令自己先失败等于没有文档，所以宁可不印也不能印一条注定报错的命令。
+/// strategy.python_module…"），`ccxt`/`multi-venue` 的行情却使用了不同文件名或嵌套路径，曾被
+/// 错当成缺失。首屏命令自己先失败等于没有文档。单标的路径校验绑定的 BarFrame；双腿策略要求
+/// 两份声明行情和共享市场规格都在项目目录内，并使用 `multi-builtin` 入口。
 /// 印出来的行情与规格路径一律带上项目目录：裸文件名等于把"先 cd 到项目目录"这条从未写在
 /// 屏幕上的前提，变成一次必然的"找不到文件"。
 pub(crate) fn init_backtest_step(
@@ -46,26 +47,30 @@ pub(crate) fn init_backtest_step(
     config: &RuntimeConfig,
 ) -> Option<String> {
     let program = cli_args::PROGRAM_NAME;
+    if let Some(step) = init_multi_builtin_backtest_step(project_root, output, config) {
+        return Some(step);
+    }
     let copied = |name: &str| project_root.join(name).is_file().then(|| name.to_owned());
     let declared = config
         .strategy
         .bars_snapshot_path
         .as_deref()
-        .and_then(|path| Path::new(path).file_name())
-        .and_then(|name| name.to_str())
-        .and_then(copied);
+        .and_then(|path| project_asset_path(project_root, path));
     let frame = declared
-        .or_else(|| copied("qianxing.bar-frame.example.json"))
-        .or_else(|| copied("qianxing.ashare.bar-frame.example.json"))?;
-    let spec = if frame.starts_with("qianxing.ashare.") {
+        .or_else(|| project_asset_path(project_root, "qianxing.bar-frame.example.json"))
+        .or_else(|| project_asset_path(project_root, "qianxing.ashare.bar-frame.example.json"))?;
+    let frame_name = frame.file_name()?.to_str()?;
+    let spec = if frame_name.starts_with("qianxing.ashare.") {
         copied("qianxing.ashare.spot.spec.json")
+    } else if frame_name == "qianxing.bar-frame.okx.example.json" {
+        copied("qianxing.ccxt.okx.perpetual.spec.json")
     } else {
         copied("qianxing.binance.spot.spec.json")
     };
     let spec_arg = spec
         .map(|name| format!(" {}", command_path(&project_root.join(name))))
         .unwrap_or_default();
-    let frame = command_path(&project_root.join(&frame));
+    let frame = command_path(&frame);
     // 绑定了策略就让它自己的配置跑；否则退回不读运行时的内置策略入口。
     Some(if bound_strategy(config) {
         format!(
@@ -80,8 +85,104 @@ pub(crate) fn init_backtest_step(
     })
 }
 
-/// 这份运行时有没有绑定策略入口。`init_backtest_step` 与推荐流程的收尾行共用这一个谓词：
-/// 有绑定策略的项目走运行时策略入口；基础配置显式传给 builtin 入口，以保留项目数据目录与配置来源。
+/// Multi-leg templates already ship aligned primary/reference frames and a shared market-spec
+/// set. Surface that existing executable path instead of claiming the profile has no local bars.
+fn init_multi_builtin_backtest_step(
+    project_root: &Path,
+    output: &Path,
+    config: &RuntimeConfig,
+) -> Option<String> {
+    let strategy_name = config.strategy.builtin_strategy.as_deref()?;
+    let kind = BuiltinStrategyKind::parse(strategy_name).ok()?;
+    if !kind.needs_reference_leg() {
+        return None;
+    }
+    let primary = config
+        .strategy
+        .bars_snapshot_path
+        .as_deref()
+        .and_then(|path| project_asset_path(project_root, path))?;
+    let reference = config
+        .strategy
+        .builtin_reference_bars_snapshot_path
+        .as_deref()
+        .and_then(|path| project_asset_path(project_root, path))?;
+    let market_spec = project_asset_path(
+        project_root,
+        "qianxing.crypto.multi-venue-perpetual-spec.example.json",
+    )?;
+    let artifact_root = project_output_path(project_root, &config.storage.data_dir)?;
+    let program = cli_args::PROGRAM_NAME;
+    Some(format!(
+        "{program} backtest multi-builtin {} {} {} {} {} --quantity 1000000000 --root {} --config {}",
+        kind.name(),
+        command_path(&primary),
+        command_path(&reference),
+        command_path(&market_spec),
+        command_path(&market_spec),
+        command_path(&artifact_root),
+        command_path(output),
+    ))
+}
+
+/// Resolve a generated path without allowing an advertised command to escape its project.
+fn project_path(project_root: &Path, configured_path: &str) -> Option<std::path::PathBuf> {
+    if configured_path.trim().is_empty() {
+        return None;
+    }
+    let root = project_root.canonicalize().ok()?;
+    let configured = Path::new(configured_path);
+    let candidate = if configured.is_absolute() {
+        configured.to_path_buf()
+    } else {
+        root.join(configured)
+    };
+    let resolved = candidate.canonicalize().ok()?;
+    resolved.starts_with(root).then_some(resolved)
+}
+
+fn project_asset_path(project_root: &Path, configured_path: &str) -> Option<std::path::PathBuf> {
+    let asset = project_path(project_root, configured_path)?;
+    asset.is_file().then_some(asset)
+}
+
+fn project_output_path(project_root: &Path, configured_path: &str) -> Option<std::path::PathBuf> {
+    if configured_path.trim().is_empty() {
+        return None;
+    }
+    let root = project_root.canonicalize().ok()?;
+    let configured = Path::new(configured_path);
+    let candidate = if configured.is_absolute() {
+        configured.to_path_buf()
+    } else {
+        root.join(configured)
+    };
+
+    // The configured output directory is normally created by the backtest. Resolve its nearest
+    // existing ancestor first so a symlink inside the project cannot redirect artifacts outside.
+    // This also avoids comparing uncanonicalized Windows paths with the `\\?\` prefix returned
+    // by `canonicalize`.
+    let mut ancestor = candidate.as_path();
+    let mut missing = Vec::new();
+    while !ancestor.exists() {
+        missing.push(ancestor.file_name()?.to_os_string());
+        ancestor = ancestor.parent()?;
+    }
+    if !ancestor.is_dir() {
+        return None;
+    }
+    let mut resolved = ancestor.canonicalize().ok()?;
+    if !resolved.starts_with(&root) {
+        return None;
+    }
+    for component in missing.into_iter().rev() {
+        resolved.push(component);
+    }
+    Some(resolved)
+}
+
+/// 这份运行时有没有绑定策略入口。`init_backtest_step` 用它选择运行时策略入口或显式内置策略入口；
+/// 基础配置显式传给 builtin 入口，以保留项目数据目录与配置来源。
 fn bound_strategy(config: &RuntimeConfig) -> bool {
     let strategy = &config.strategy;
     strategy.builtin_strategy.is_some()
@@ -91,18 +192,18 @@ fn bound_strategy(config: &RuntimeConfig) -> bool {
 }
 
 /// 推荐流程的收尾行（#261）。`paper-check` 只在 paper 模板那份带启用 Scheduler worker 的运行时
-/// 上跑得动，`report --json` 要有上一条回测写出的 summary，两支都不满足就不印收尾行。
+/// 上跑得动；`report --json` 只有在已经生成可执行回测命令时才展示，避免留下无输入的孤立命令。
 pub(crate) fn init_flow_tail(
     output: &Path,
     profile: &str,
-    config: &RuntimeConfig,
+    backtest_step_available: bool,
 ) -> Option<String> {
     let program = cli_args::PROGRAM_NAME;
     let runtime = command_path(output);
     if matches!(profile, "paper" | "crypto-paper") {
         return Some(format!("{program} paper-check {runtime}"));
     }
-    bound_strategy(config).then(|| format!("{program} report {runtime} --json"))
+    backtest_step_available.then(|| format!("{program} report {runtime} --json"))
 }
 
 /// 项目里那份 `README.qianxing.md` 的正文：推荐流程逐条都是真命令，跑得动的才印。
@@ -124,14 +225,18 @@ pub(crate) fn init_readme(
                 "当前配置为基础运行时，可通过 `{program} init --strategy macd --force` 绑定内置策略。"
             )
         });
-    let without_frame = format!(
-        "本 profile 未附带 BarFrame，暂无本地回测命令；自备行情文件后走 `{program} strategy init`。"
-    );
+    let without_frame = if profile == "multi-venue" {
+        "双腿 BarFrame 或共享市场规格未通过项目内路径校验，因此未生成多腿回测命令。请核对两份行情输入及其市场规格。".to_string()
+    } else {
+        format!(
+            "本 profile 未附带可读 BarFrame，暂无本地回测命令；自备行情文件后走 `{program} strategy init`。"
+        )
+    };
     let mut flow = vec![
         format!("{program} doctor {runtime}"),
         format!("{program} config explain {runtime}"),
         format!("{program} config validate {runtime}"),
-        backtest_step.unwrap_or(without_frame.as_str()).to_string(),
+        backtest_step.unwrap_or(&without_frame).to_string(),
     ];
     if let Some(step) = final_step {
         flow.push(step.to_string());
@@ -144,12 +249,17 @@ pub(crate) fn init_readme(
     } else {
         ""
     };
+    let sample_margin_note = if matches!(profile, "ccxt" | "multi-venue") {
+        "\n\n离线衍生品样例附带一档保守保证金参数（10x 上限、10% 初始保证金、5% 维持保证金），仅用于演示本地回测链路；它不是交易所当前规则。正式研究请替换成经核验并冻结的市场规格。"
+    } else {
+        ""
+    };
     let strategy_assumptions = selected_strategy
         .and_then(|name| builtin_strategy_assumptions(name, config))
         .map(|details| format!("\n\n## 回测策略与假设\n\n{details}"))
         .unwrap_or_default();
     format!(
-        "# Qianxing 本地项目\n\n运行时配置：`{runtime}`。profile=`{profile}`。{strategy_line}\n\n## 推荐流程\n\n```text\n{}\n```\n\n带有可读本地数据集的项目会额外生成 `qianxing.project.json`，其中引用运行时、数据集版本和可识别的策略，结构遵循仓库的 `project-manifest-v1` schema。回测产物在 `data/qianxing/runs/`，包含摘要、权益曲线、成交明细、RunManifest 和带文件摘要的 RunRecord。\n\n初始化生成的样例文件只用于本地回测和 Paper 验收，不包含交易密钥，也不会自动发送真实订单。CCXT/多交易所 profile 只生成公共配置和凭据引用，必须自行配置环境变量后再做 sandbox 验收。{execution_note}{strategy_assumptions}\n",
+        "# Qianxing 本地项目\n\n运行时配置：`{runtime}`。profile=`{profile}`。{strategy_line}\n\n## 推荐流程\n\n```text\n{}\n```\n\n带有可读本地数据集的项目会额外生成 `qianxing.project.json`，其中引用运行时、数据集版本和可识别的策略，结构遵循仓库的 `project-manifest-v1` schema。回测产物在 `data/qianxing/runs/`，包含摘要、权益曲线、成交明细、RunManifest 和带文件摘要的 RunRecord。\n\n初始化生成的样例文件只用于本地回测和 Paper 验收，不包含交易密钥，也不会自动发送真实订单。CCXT/多交易所 profile 只生成公共配置和凭据引用，必须自行配置环境变量后再做 sandbox 验收。{execution_note}{sample_margin_note}{strategy_assumptions}\n",
         flow.join("\n")
     )
 }

@@ -15,6 +15,16 @@
   "min_qty": 1000000000,
   "max_leverage": 100,
   "maintenance_margin_bps": 500,
+  "leverage_tiers": [
+    {
+      "tier": 1,
+      "min_notional_raw": 0,
+      "max_notional_raw": 100000000000000,
+      "initial_margin_bps": 1000,
+      "maintenance_margin_bps": 500,
+      "max_leverage": 10
+    }
+  ],
   "valid_from": 0,
   "valid_to": null,
   "dataset_instrument_role": "future"
