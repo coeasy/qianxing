@@ -198,6 +198,8 @@ pub struct Signal {
     pub signal_id: u64,
     pub instrument: InstrumentId,
     pub target_qty: i128,
+    /// Opaque strategy-defined diagnostic raw value. It is preserved with merged lineage,
+    /// but it is not comparable across strategies and never changes order behavior.
     pub confidence: i128,
     pub priority: i32,
     pub expires_at: u64,
@@ -230,6 +232,7 @@ impl SignalMerger {
                     instrument: s.instrument.clone(),
                     target_qty: 0,
                     source_signals: Vec::new(),
+                    source_signal_details: Vec::new(),
                 });
             entry.target_qty = entry.target_qty.checked_add(s.target_qty).ok_or_else(|| {
                 QxError::BusinessViolation(format!(
@@ -238,6 +241,15 @@ impl SignalMerger {
                 ))
             })?;
             entry.source_signals.push(s.signal_id);
+            entry
+                .source_signal_details
+                .push(qx_core::SignalContribution {
+                    strategy_id: s.strategy_id,
+                    signal_id: s.signal_id,
+                    target_qty: s.target_qty,
+                    confidence_raw: s.confidence,
+                    priority: s.priority,
+                });
         }
         Ok(merged.into_values().collect())
     }
@@ -3787,6 +3799,7 @@ mod tests {
             instrument,
             target_qty: i128::MIN,
             source_signals: vec![1],
+            source_signal_details: Vec::new(),
         };
         assert!(rebalance_intent(&target, 0, "s", "a", 1, 1).is_none());
     }

@@ -7,15 +7,33 @@
 use crate::InstrumentId;
 use serde::{Deserialize, Serialize};
 
+/// One strategy's contribution to a net target.
+///
+/// `confidence_raw` is an opaque strategy-defined diagnostic value. Its unit and scale are
+/// not comparable across strategies; it is retained for inspection and never changes order
+/// sizing, priority, or authorization.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct SignalContribution {
+    pub strategy_id: String,
+    pub signal_id: u64,
+    pub target_qty: i128,
+    pub confidence_raw: i128,
+    pub priority: i32,
+}
+
 /// 组合层净额后的目标仓位。
 ///
-/// `source_signals` 保留审计谱系：任何一条由目标仓位推导出的订单意图都必须
-/// 能回溯到贡献它的信号；纯机械推导（如兼容路径）填空列表，不得伪造来源。
+/// `source_signals` 是兼容用的信号 ID 投影；不同策略可以复用同一 ID，因此它本身不是
+/// 完整身份。`source_signal_details` 才是权威归因，保留每个来源的策略身份、数量、优先级
+/// 和原样 confidence。纯机械推导（如兼容路径）两个列表都为空，不得伪造来源。
+/// 旧序列化数据缺少 `source_signal_details` 时按空列表读取。
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct TargetPosition {
     pub instrument: InstrumentId,
     pub target_qty: i128,
     pub source_signals: Vec<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub source_signal_details: Vec<SignalContribution>,
 }
 
 impl TargetPosition {
@@ -25,6 +43,7 @@ impl TargetPosition {
             instrument,
             target_qty,
             source_signals: Vec::new(),
+            source_signal_details: Vec::new(),
         }
     }
 }
@@ -42,5 +61,19 @@ mod tests {
             serde_json::from_str(&serde_json::to_string(&target).unwrap()).unwrap();
         assert_eq!(round_trip, target);
         assert!(round_trip.source_signals.is_empty());
+        assert!(round_trip.source_signal_details.is_empty());
+    }
+
+    #[test]
+    fn legacy_target_payload_without_signal_details_remains_readable() {
+        let instrument = InstrumentId::parse("600000.XSHG").unwrap();
+        let legacy = serde_json::json!({
+            "instrument": instrument,
+            "target_qty": 100,
+            "source_signals": [7]
+        });
+        let target: TargetPosition = serde_json::from_value(legacy).unwrap();
+        assert_eq!(target.source_signals, vec![7]);
+        assert!(target.source_signal_details.is_empty());
     }
 }

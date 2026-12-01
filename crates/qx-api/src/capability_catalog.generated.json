@@ -3,12 +3,12 @@
   "kind": "qianxing-capability-catalog",
   "source_updated_at": {
     "matrix": "2026-12-01",
-    "maturity": "2026-12-01",
+    "maturity": "2026-12-02",
     "crosswalk": "2026-10-24"
   },
   "source_sha256": {
     "maturity/capability-matrix.yaml": "8044f09f42840c6996e146593d01f8dbf48ebb9792497351a9ddb89ff96b11e8",
-    "maturity/capabilities.yaml": "82fee9beb00eba4c4b84503467e23e71ce4c5e5e4520e94333c43dbc1a702973",
+    "maturity/capabilities.yaml": "9f80c2b679ae829536deda368620312bb0d5d2abafc4d348441ce295456c798a",
     "maturity/capability-crosswalk.yaml": "4b153f9b8af193d1bfbaa0c840671b746262fc2dff8a4a320cc95141eef3320f"
   },
   "product_levels": [
@@ -97,7 +97,7 @@
       ],
       "execution_scope_count": 0,
       "account_query_scope_count": 0,
-      "evidence_path_count": 128,
+      "evidence_path_count": 129,
       "limitation_count": 4
     },
     {
@@ -616,9 +616,10 @@
             "crates/qx-runtime/src/pipeline.rs record_order_risk_decision; crates/qx-service/src/paper_execution_host.rs persists each Paper decision before execution side effects (research-report projection remains open)",
             "crates/qx-runtime/src/pipeline/order_facts.rs indexes fee, risk-decision, and execution-capability facts by client order; append, shared-log tail refresh, and restart replay maintain the same lookup projection",
             "crates/qx-cli/src/venue_runtime/paper_worker/paper_check.rs reads Paper account EventLogs without recovery writes and returns counts plus the most recent 100 risk decisions with exact raw values as strings; file-backed Paper account log bytes are observed with a configurable warning threshold, while database size and background alerting remain open",
-            "backtest/paper/live share one RuleSet (crates/qx-cli/src/runtime_wiring.rs strategy_risk_gate)"
+            "backtest/paper/live share one RuleSet (crates/qx-cli/src/runtime_wiring.rs strategy_risk_gate)",
+            "crates/qx-core/src/target.rs SignalContribution retains strategy/signal identity, raw confidence, quantity and priority; crates/qx-zhenlu/tests/target_position_single_source.rs verifies deterministic preservation, duplicate IDs across strategies, and unchanged net target behavior"
           ],
-          "limitations_count": 6
+          "limitations_count": 5
         },
         {
           "id": "foundation_spec_objects",
