@@ -147,6 +147,14 @@ const state = {
   wsUnknownFrames: [],
   shapeIssues: [],
   cycleNon200: 0,
+  runtimeOverview: {
+    health: null,
+    ready: null,
+    snapshot: null,
+    reconciliation: null,
+    deployments: null,
+    refreshError: null,
+  },
   connected: false,
   commandSeq: 1,
   lastCommand: null,
@@ -568,14 +576,97 @@ function setConnState(text, cls) {
 
 async function refreshHealth() {
   const [health, ready] = await Promise.all([getJson(API_PATHS.health), getJson(API_PATHS.ready)]);
+  state.runtimeOverview.health = health;
+  state.runtimeOverview.ready = ready;
   rows($("health-rows"), [
     ["/health", health.ok ? `200 ${health.body && health.body.status ? health.body.status : "ok"}` : `HTTP ${health.status}`],
     ["/ready", ready.ok ? `200 ready=${ready.body && ready.body.ready}` : `HTTP ${ready.status}${ready.body && ready.body.detail ? " " + ready.body.detail : ""}`],
   ]);
+  renderRuntimeOverview();
+}
+
+function runtimeOverviewRows(facts) {
+  const rows = [];
+  const health = facts.health;
+  const ready = facts.ready;
+  if (!health || !ready) {
+    rows.push(["服务", "尚未检查"]);
+  } else if (!health.ok || !ready.ok) {
+    rows.push(["服务", `不可完整读取：/health HTTP ${health.status}; /ready HTTP ${ready.status}`]);
+  } else if (ready.body && ready.body.ready === true) {
+    rows.push(["服务", `API 可达且 ready=true; health=${health.body && health.body.status || "ok"}`]);
+  } else {
+    rows.push(["服务", `API 可达但未就绪：${ready.body && ready.body.detail || "ready 未报告 true"}`]);
+  }
+
+  const snapshot = facts.snapshot;
+  if (!snapshot) {
+    rows.push(["账户", "尚未读取快照"]);
+  } else if (!snapshot.ok) {
+    rows.push(["账户", `快照不可用：HTTP ${snapshot.status}${errorOf(snapshot.body) ? ` ${errorOf(snapshot.body)}` : ""}`]);
+  } else {
+    const header = snapshot.body && snapshot.body.header || {};
+    rows.push(["账户", header.account_id || header.venue_id
+      ? `${header.account_id || "未知账户"} / ${header.venue_id || "未知 venue"}; event_seq=${header.event_seq ?? "未知"}`
+      : "快照缺少账户或 venue 身份，状态未知"]);
+  }
+
+  const reconciliation = facts.reconciliation;
+  if (!reconciliation) {
+    rows.push(["对账", "尚未读取报告"]);
+  } else if (!reconciliation.ok || !Array.isArray(reconciliation.body)) {
+    rows.push(["对账", `状态未知：HTTP ${reconciliation.status}${errorOf(reconciliation.body) ? ` ${errorOf(reconciliation.body)}` : ""}`]);
+  } else if (reconciliation.body.length === 0) {
+    rows.push(["对账", "状态未知：没有持久化对账报告，不能据此认定账户无差异"]);
+  } else {
+    let orderIssues = 0;
+    let balanceDiscrepancies = 0;
+    let incompleteReports = 0;
+    let newestObserved = null;
+    for (const report of reconciliation.body) {
+      if (!Array.isArray(report.order_issues) || !Array.isArray(report.balance_discrepancies)) {
+        incompleteReports += 1;
+      } else {
+        orderIssues += report.order_issues.length;
+        balanceDiscrepancies += report.balance_discrepancies.length;
+      }
+      if (Number.isSafeInteger(report.observed_ts)) {
+        newestObserved = newestObserved === null ? report.observed_ts : Math.max(newestObserved, report.observed_ts);
+      }
+    }
+    if (orderIssues > 0 || balanceDiscrepancies > 0) {
+      rows.push(["对账", `需要处理：订单差异 ${orderIssues} 项、余额差异 ${balanceDiscrepancies} 项${incompleteReports ? `；另有 ${incompleteReports} 份报告字段不完整` : ""}`]);
+    } else if (incompleteReports > 0) {
+      rows.push(["对账", `${reconciliation.body.length} 份报告中有 ${incompleteReports} 份缺少差异明细，状态未知`]);
+    } else {
+      rows.push(["对账", `${reconciliation.body.length} 份报告记录 0 项差异；最新观察 ${newestObserved === null ? "时间未知" : tsText(newestObserved)}`]);
+    }
+  }
+
+  const deployments = facts.deployments;
+  if (!deployments) {
+    rows.push(["策略 worker", "尚未读取部署状态"]);
+  } else if (!deployments.ok || !Array.isArray(deployments.body)) {
+    rows.push(["策略 worker", `状态未知：HTTP ${deployments.status}${errorOf(deployments.body) ? ` ${errorOf(deployments.body)}` : ""}`]);
+  } else if (deployments.body.length === 0) {
+    rows.push(["策略 worker", "未配置 worker"]);
+  } else {
+    const blocked = deployments.body.filter((worker) => Array.isArray(worker.blocking_reasons) && worker.blocking_reasons.length > 0).length;
+    const incomplete = deployments.body.filter((worker) => !Array.isArray(worker.blocking_reasons)).length;
+    const tradingEnabled = deployments.body.filter((worker) => worker.trading_enabled === true).length;
+    rows.push(["策略 worker", `${deployments.body.length} 个；${blocked} 个报告阻塞原因；${tradingEnabled} 个 trading_enabled=true${incomplete ? `；${incomplete} 个阻塞信息不完整` : ""}`]);
+  }
+  if (facts.refreshError) rows.push(["本轮刷新", `部分面板读取失败：${facts.refreshError}`]);
+  return rows;
+}
+
+function renderRuntimeOverview() {
+  rows($("runtime-overview-rows"), runtimeOverviewRows(state.runtimeOverview));
 }
 
 async function refreshSnapshot() {
   const snap = await getJson(API_PATHS.snapshot);
+  state.runtimeOverview.snapshot = snap;
   if (!snap.ok) {
     // 404「该账户还没有投影」与 400「键形状非法」/429/503 是四件事，折成同一句就读不回来了。
     const keepExplicitActivityScope = state.activitySelectionDirty;
@@ -590,6 +681,7 @@ async function refreshSnapshot() {
       $("account-activity-venue-id").value = "";
     }
     rows($("snapshot-rows"), [["状态", `HTTP ${snap.status}${errorOf(snap.body) ? " " + errorOf(snap.body) : ""}`]]);
+    renderRuntimeOverview();
     return;
   }
   const b = snap.body || {};
@@ -634,6 +726,7 @@ async function refreshSnapshot() {
       ...missingFields("snapshotHeader", header),
     ])],
   ]);
+  renderRuntimeOverview();
 }
 
 async function refreshBalances() {
@@ -883,6 +976,8 @@ async function refreshReadModels() {
     getJson(`${API_PATHS.controlAudit}?${auditParams.toString()}`),
     getJson(API_PATHS.strategyDeployments),
   ]);
+  state.runtimeOverview.reconciliation = recon;
+  state.runtimeOverview.deployments = deployments;
   const count = (r) => {
     const entries = r.body && Array.isArray(r.body.entries) ? r.body.entries : null;
     return entries
@@ -952,6 +1047,7 @@ async function refreshReadModels() {
     }
   }
   rows($("strategy-deployments-rows"), deploymentRows);
+  renderRuntimeOverview();
   advancePhases(audit.body);
   renderControl();
 }
@@ -4690,20 +4786,40 @@ async function refreshAll() {
   if (!state.base || state.refreshInFlight) return;
   state.refreshInFlight = true;
   state.cycleNon200 = 0;
-  $("last-refresh").textContent = `刷新于 ${new Date().toLocaleTimeString("zh-CN")}`;
+  state.runtimeOverview.refreshError = null;
+  const refreshedAt = new Date().toLocaleTimeString("zh-CN");
+  $("last-refresh").textContent = `刷新于 ${refreshedAt}`;
   try {
-    await refreshHealth();
-    await refreshSnapshot();
-    await refreshAccountActivity();
-    await refreshBalances();
-    await refreshTables();
-    await refreshReadModels();
-    await refreshEvents();
+    // 健康端点与账户快照互不依赖，先并行读取；快照之后再并行刷新依赖默认账户身份的
+    // 活动/表格/事件面板。allSettled 保证某一格失败时仍等其余格完成，避免定时器重叠刷新。
+    const initial = await Promise.allSettled([refreshHealth(), refreshSnapshot()]);
+    const taskNames = ["健康", "账户快照"];
+    const failures = initial
+      .map((result, index) => result.status === "rejected" ? `${taskNames[index]}: ${String(result.reason)}` : null)
+      .filter(Boolean);
+    const followup = initial[1].status === "fulfilled"
+      ? [refreshAccountActivity, refreshBalances, refreshTables, refreshReadModels, refreshEvents]
+      : [refreshBalances, refreshReadModels];
+    const followupNames = initial[1].status === "fulfilled"
+      ? ["账户活动", "余额", "订单与持仓", "读模型与部署", "事件"]
+      : ["余额", "读模型与部署"];
+    const settled = await Promise.allSettled(followup.map((refresh) => refresh()));
+    for (let index = 0; index < settled.length; index += 1) {
+      if (settled[index].status === "rejected") failures.push(`${followupNames[index]}: ${String(settled[index].reason)}`);
+    }
+    if (failures.length) {
+      state.runtimeOverview.refreshError = failures.join("；");
+      renderRuntimeOverview();
+      throw new Error(failures.join("；"));
+    }
     // "已连接"要说的是整条链路，不是某一个套接字的握手状态：只要有一格按语义非 200，
     // 就把那一格数出来印在徽标上，运维才不会把半条断链读成"页面正常"。
     setConnState(state.cycleNon200 === 0 ? "已连接" : `已连接 · ${state.cycleNon200} 格非 200`, state.cycleNon200 === 0 ? "pill-ok" : "pill-idle");
   } catch (error) {
-    setConnState("读取失败", "pill-bad");
+    state.runtimeOverview.refreshError = String(error && error.message ? error.message : error);
+    renderRuntimeOverview();
+    $("last-refresh").textContent = `刷新部分失败于 ${refreshedAt}`;
+    setConnState("部分刷新失败", "pill-bad");
     rows($("health-rows"), [["错误", String(error && error.message ? error.message : error)]]);
   } finally {
     state.refreshInFlight = false;
@@ -4937,7 +5053,8 @@ function disconnect() {
   $("extended-research-query").disabled = true;
   $("extended-research-cancel").disabled = true;
   renderControl();
-  for (const id of ["health-rows", "snapshot-rows", "account-activity-meta", "balances-rows", "readmodels-rows", "events-meta"]) {
+  state.runtimeOverview = { health: null, ready: null, snapshot: null, reconciliation: null, deployments: null, refreshError: null };
+  for (const id of ["health-rows", "runtime-overview-rows", "snapshot-rows", "account-activity-meta", "balances-rows", "readmodels-rows", "events-meta"]) {
     rows($(id), [["状态", "未连接"]]);
   }
   fillTable("account-activity-events-table", { ok: true, body: [] });
