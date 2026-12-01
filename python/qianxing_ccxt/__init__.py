@@ -31,6 +31,7 @@ BITGET_CLASSIC_OHLCV_RETENTION_MS = 52 * 24 * 60 * 60 * 1_000
 BITGET_UTA_OHLCV_PAGE_LIMIT = 100
 SUPPORTED_CCXT_VERSION = "4.5.89"
 LIVE_MARKET_METADATA_MAX_AGE_SECONDS = 60
+BITGET_UTA_STRATEGY_HISTORY_MAX_PAGES = 20
 BINANCE_SPOT_DATA_API_BASE_URL = "https://data-api.binance.vision/api/v3"
 BINANCE_SPOT_DATA_API_PROFILE = "binance_spot_data_api"
 
@@ -3220,7 +3221,8 @@ class CcxtExchangeClient:
             # repeated cursors so an exchange response cannot create an unbounded worker loop.
             cursor: str | None = None
             seen_cursors: set[str] = set()
-            for _ in range(20):
+            history_scan_truncated = False
+            for page_number in range(BITGET_UTA_STRATEGY_HISTORY_MAX_PAGES):
                 history_params = {**params, "limit": "100"}
                 if cursor is not None:
                     history_params["cursor"] = cursor
@@ -3242,8 +3244,24 @@ class CcxtExchangeClient:
                 if cursor in seen_cursors:
                     raise CcxtConnectorError(CcxtErrorClass.UNKNOWN, "Bitget UTA OCO 历史游标重复")
                 seen_cursors.add(cursor)
+                if page_number + 1 == BITGET_UTA_STRATEGY_HISTORY_MAX_PAGES:
+                    history_scan_truncated = True
         if len(matches) != 1:
-            raise CcxtConnectorError(CcxtErrorClass.UNKNOWN, "Bitget UTA OCO 未返回唯一匹配策略单")
+            if matches:
+                message = "Bitget UTA OCO 返回多个匹配策略单，身份存在歧义；请人工核对交易所订单与成交历史，不要自动重发"
+            elif history_scan_truncated:
+                max_rows = BITGET_UTA_STRATEGY_HISTORY_MAX_PAGES * 100
+                message = (
+                    f"Bitget UTA OCO 策略历史扫描达到 {BITGET_UTA_STRATEGY_HISTORY_MAX_PAGES} 页上限"
+                    f"（最多 {max_rows} 条），仍未找到策略单；请人工核对交易所订单与成交历史，"
+                    "不要据此认定订单不存在或自动重发"
+                )
+            else:
+                message = (
+                    "Bitget UTA OCO 在未成交列表及可查询策略历史中未找到唯一策略单；"
+                    "请人工核对交易所订单与成交历史，不要据此认定订单不存在或自动重发"
+                )
+            raise CcxtConnectorError(CcxtErrorClass.UNKNOWN, message)
         row = matches[0]
         if str(row.get("category") or "").upper() != "SPOT" or str(row.get("symbol") or "") != market.market_id:
             raise CcxtConnectorError(CcxtErrorClass.UNKNOWN, "Bitget OCO 查询身份与目标市场不匹配")

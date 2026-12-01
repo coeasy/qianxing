@@ -249,13 +249,22 @@ fn reconcile_ccxt_native_order_groups(
         } else {
             request["algo_client_order_id"] = serde_json::Value::String(client_id.clone());
         }
-        let fetched = venue
-            .stream_call(request)
+        let query_result = venue.stream_call(request);
+        let query_error = query_result.as_ref().err().map(ToString::to_string);
+        let fetched = query_result
             .ok()
             .and_then(|response| response.get("order_group").cloned());
         let Some(remote) = fetched else {
             mark_ccxt_group_query_failed(
-                &group, is_bitget, worker, &mut store, pipeline, now, source_seq, issues,
+                &group,
+                is_bitget,
+                query_error.as_deref(),
+                worker,
+                &mut store,
+                pipeline,
+                now,
+                source_seq,
+                issues,
             )?;
             continue;
         };
@@ -445,6 +454,7 @@ fn reconcile_ccxt_native_order_groups(
 fn mark_ccxt_group_query_failed(
     group: &qx_core::OrderGroupState,
     is_bitget: bool,
+    query_error: Option<&str>,
     worker: &WorkerConfig,
     store: &mut dyn qx_zhenlu::OrderGroupStore,
     pipeline: &mut qx_runtime::LiveEventPipeline,
@@ -452,19 +462,49 @@ fn mark_ccxt_group_query_failed(
     source_seq: &mut u64,
     issues: &mut Vec<serde_json::Value>,
 ) -> Result<(), String> {
-    let (venue_name, reason) = if is_bitget {
-        ("Bitget", "Bitget OCO 策略/子单查询结果未知")
-    } else {
-        ("OKX", "OKX 原生 OCO 查询失败或响应未知")
-    };
+    let (issue_code, reason, issue_message) = ccxt_group_query_issue(is_bitget, query_error);
     mark_ccxt_group_unresolved(group, worker, store, pipeline, now, source_seq, reason)?;
-    push_ccxt_group_issue(
-        issues,
-        group,
-        "native_order_group_query_unknown",
-        &format!("{venue_name} 原生 OCO 查询失败或响应未知"),
-    );
+    push_ccxt_group_issue(issues, group, issue_code, issue_message);
     Ok(())
+}
+
+fn ccxt_group_query_issue(
+    is_bitget: bool,
+    query_error: Option<&str>,
+) -> (&'static str, &'static str, &'static str) {
+    if is_bitget
+        && query_error.is_some_and(|error| error.contains("Bitget UTA OCO 策略历史扫描达到"))
+    {
+        return (
+            "native_order_group_history_scan_limit",
+            "Bitget OCO 策略历史扫描达到上限；远端订单事实仍未知",
+            "Bitget UTA OCO 历史扫描达到本地页数上限；请人工核对交易所订单与成交历史，不要据此认定订单不存在或自动重发",
+        );
+    }
+    if is_bitget
+        && query_error.is_some_and(|error| {
+            error.contains("Bitget UTA OCO 在未成交列表及可查询策略历史中未找到")
+        })
+    {
+        return (
+            "native_order_group_strategy_identity_unavailable",
+            "Bitget OCO 策略单身份无法从可查询历史确认；远端订单事实仍未知",
+            "Bitget UTA OCO 策略单未在可查询历史中找到；请人工核对交易所订单与成交历史，不要据此认定订单不存在或自动重发",
+        );
+    }
+    (
+        "native_order_group_query_unknown",
+        if is_bitget {
+            "Bitget OCO 策略/子单查询结果未知"
+        } else {
+            "OKX 原生 OCO 查询失败或响应未知"
+        },
+        if is_bitget {
+            "Bitget 原生 OCO 查询失败或响应未知"
+        } else {
+            "OKX 原生 OCO 查询失败或响应未知"
+        },
+    )
 }
 
 fn okx_algo_client_order_id(group_id: &str) -> String {
@@ -2357,12 +2397,34 @@ mod native_order_group_reconcile_tests {
     use super::{
         bitget_cancel_children_are_unfilled, bitget_oco_child_fact_issue,
         bitget_oco_child_matches_leg, bitget_oco_has_multiple_filled_legs,
-        bitget_rejected_oco_children_prove_no_execution, classify_okx_oco_observation,
-        mark_ccxt_group_query_failed, okx_algo_client_order_id, reconcile_ccxt_native_order_groups,
-        reconcile_order_group_amendment_overlays, sync_ccxt_order_groups_from_user_stream,
-        OkxOcoObservation,
+        bitget_rejected_oco_children_prove_no_execution, ccxt_group_query_issue,
+        classify_okx_oco_observation, mark_ccxt_group_query_failed, okx_algo_client_order_id,
+        reconcile_ccxt_native_order_groups, reconcile_order_group_amendment_overlays,
+        sync_ccxt_order_groups_from_user_stream, OkxOcoObservation,
     };
     use crate::pipeline_metrics_report::ccxt_error_metric_category;
+
+    #[test]
+    fn bitget_oco_history_query_failures_keep_safe_actionable_classification() {
+        let (code, reason, message) = ccxt_group_query_issue(
+            true,
+            Some("CCXT Worker [unknown] Bitget UTA OCO 策略历史扫描达到 20 页上限"),
+        );
+        assert_eq!(code, "native_order_group_history_scan_limit");
+        assert!(reason.contains("远端订单事实仍未知"));
+        assert!(message.contains("不要据此认定订单不存在或自动重发"));
+
+        let (code, _, message) = ccxt_group_query_issue(
+            true,
+            Some("Bitget UTA OCO 在未成交列表及可查询策略历史中未找到唯一策略单"),
+        );
+        assert_eq!(code, "native_order_group_strategy_identity_unavailable");
+        assert!(message.contains("人工核对"));
+
+        let (code, _, message) = ccxt_group_query_issue(false, Some("unrelated transport failure"));
+        assert_eq!(code, "native_order_group_query_unknown");
+        assert_eq!(message, "OKX 原生 OCO 查询失败或响应未知");
+    }
 
     #[test]
     fn reconcile_error_metrics_keep_only_whitelisted_ccxt_classes() {
@@ -2938,6 +3000,7 @@ mod native_order_group_reconcile_tests {
         mark_ccxt_group_query_failed(
             &group,
             false,
+            None,
             &worker,
             &mut store,
             &mut pipeline,

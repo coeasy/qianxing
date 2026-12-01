@@ -642,6 +642,61 @@ class CcxtTest(unittest.TestCase):
         )
         self.assertNotIn("clientOid", params)
 
+    def test_bitget_uta_oco_history_scan_limit_is_actionable_and_bounded(self):
+        class DeepBitgetHistoryExchange(FakeExchange):
+            def __init__(self):
+                super().__init__()
+                self.history_pages = 0
+
+            def private_uta_get_v3_trade_unfilled_strategy_orders(self, params):
+                self.calls.append(("unfilled", params))
+                return {"code": "00000", "data": []}
+
+            def private_uta_get_v3_trade_history_strategy_orders(self, params):
+                self.calls.append(("history", params))
+                self.history_pages += 1
+                return {
+                    "code": "00000",
+                    "data": {"list": [], "cursor": str(self.history_pages)},
+                }
+
+        exchange = DeepBitgetHistoryExchange()
+        client = CcxtExchangeClient(
+            CcxtConfig(exchange_id="bitget", options={"defaultType": "spot", "uta": True}),
+            exchange=exchange,
+        )
+        with self.assertRaises(CcxtConnectorError) as raised:
+            client.fetch_bitget_uta_oco_order_group(
+                "BTC/USDT.BITGET", strategy_order_id="123456789"
+            )
+
+        self.assertEqual(raised.exception.error_class, CcxtErrorClass.UNKNOWN)
+        self.assertIn("20 页上限", str(raised.exception))
+        self.assertIn("最多 2000 条", str(raised.exception))
+        self.assertIn("不要据此认定订单不存在或自动重发", str(raised.exception))
+        self.assertEqual(exchange.history_pages, 20)
+
+    def test_bitget_uta_oco_missing_history_is_not_treated_as_nonexistent(self):
+        class EmptyBitgetHistoryExchange(FakeExchange):
+            def private_uta_get_v3_trade_unfilled_strategy_orders(self, params):
+                return {"code": "00000", "data": []}
+
+            def private_uta_get_v3_trade_history_strategy_orders(self, params):
+                return {"code": "00000", "data": {"list": [], "cursor": 0}}
+
+        client = CcxtExchangeClient(
+            CcxtConfig(exchange_id="bitget", options={"defaultType": "spot", "uta": True}),
+            exchange=EmptyBitgetHistoryExchange(),
+        )
+        with self.assertRaises(CcxtConnectorError) as raised:
+            client.fetch_bitget_uta_oco_order_group(
+                "BTC/USDT.BITGET", strategy_order_id="123456789"
+            )
+
+        self.assertEqual(raised.exception.error_class, CcxtErrorClass.UNKNOWN)
+        self.assertIn("可查询策略历史中未找到唯一策略单", str(raised.exception))
+        self.assertIn("不要据此认定订单不存在或自动重发", str(raised.exception))
+
     def test_bitget_uta_oco_rejects_unsupported_account_and_price_relationships(self):
         exchange = FakeExchange()
         client = CcxtExchangeClient(CcxtConfig(exchange_id="bitget"), exchange=exchange)
