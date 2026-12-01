@@ -44,6 +44,18 @@ qianxing run-strategy python/examples/strategy_file_sma.py python/examples/strat
 qianxing research python/examples/strategy_file_sma.py python/examples/strategy-file-search.example.json --html
 ```
 
+### Tick/OrderBook 参数实验的 walk-forward
+
+仓库自带的 Tick 策略网格已配置训练窗、测试窗、walk-forward、purge 与 embargo，可直接执行并生成交互式 HTML 报告：
+
+```powershell
+qianxing search-strategy python/examples/strategy_file_tick.py python/examples/strategy-file-tick-search.example.json --summary --html ./reports/tick-walk-forward.html
+```
+
+深度实验复用 `ExperimentSplitPlan` 的字段名：`train_bars`、`test_bars`、`step_bars`、`purge_bars` 和 `embargo_bars` 在该入口都按盘口快照数量计。示例每折使用 18 个训练快照、2 个 purge 快照和 8 个测试快照；对 80 快照样例形成 5 折滚动窗口。榜单只按首折训练结果排序，后续每折按该折训练窗选择候选，测试收益只进入 OOS 报告。未配置 `split_plan` 时仍会运行，但只能得到输入全区间的样本内排名。
+
+此功能需要包含该实现的源码构建版本；已发布的 v0.4.2 Python wheel 尚不支持盘口实验 `split_plan`。
+
 本地 `run-strategy`、`search-strategy` 和 `research` 默认在本机加载并执行策略文件；可信的单用户研究不需要
 沙箱 SDK、云账号或交易所凭据。安装的 Python 包提供 `qianxing_strategy.BaseStrategy` 与 `qianxing` 命令；
 `research` 的逐候选未来数据/预热诊断也接受 `STRATEGY_CLASS`，并为每个 Bar 决策提供只读且按 `as_of` 截断的历史门户。
