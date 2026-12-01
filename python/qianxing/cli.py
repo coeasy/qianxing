@@ -36,6 +36,7 @@ from .app import (
     run_multi_market_backtest_with_strategy_slots,
     run_multi_market_experiment,
     run_multi_market_experiment_with_strategy,
+    read_depth_run_report_v1,
     read_run_report_v1,
     validate_dataset,
     validate_strategy_execution_preflight_v1,
@@ -1778,11 +1779,8 @@ def _dispatch_command(argv: Sequence[str] | None = None) -> int:
                             message,
                             payload={"category": "INVALID_INPUT", "message": message},
                         )
-                    if args.html is not None or args.diagnostics is not None:
-                        message = (
-                            "interactive HTML and diagnostic sidecars currently support Bar experiments only; "
-                            "depth strategy search returns the complete ranked JSON report"
-                        )
+                    if args.diagnostics is not None:
+                        message = "strategy bias diagnostic sidecars currently support Bar experiments only"
                         raise InvalidInputError(
                             message,
                             payload={"category": "INVALID_INPUT", "message": message},
@@ -2064,7 +2062,17 @@ def _dispatch_command(argv: Sequence[str] | None = None) -> int:
                 report_document = {**full_document, "diagnostics": diagnostics}
             try:
                 base_spec = payload.get("base") if isinstance(payload, dict) else None
-                if isinstance(base_spec, dict) and isinstance(base_spec.get("markets"), list):
+                if (
+                    isinstance(base_spec, dict)
+                    and isinstance(base_spec.get("depth_path"), str)
+                    and base_spec.get("tier") in {"l1", "l2"}
+                ):
+                    verified_details = load_verified_candidate_details(
+                        full_document,
+                        base_dir=Path.cwd(),
+                        rust_report_reader=read_depth_run_report_v1,
+                    )
+                elif isinstance(base_spec, dict) and isinstance(base_spec.get("markets"), list):
                     if all(
                         isinstance(market, dict) and isinstance(market.get("bars_path"), str)
                         for market in base_spec["markets"]

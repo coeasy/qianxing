@@ -129,7 +129,9 @@ where
     )?;
     let timestamp_column = headers
         .iter()
-        .position(|value| matches!(value.as_str(), "ts" | "timestamp" | "index"));
+        .position(|value| value == "ts")
+        .or_else(|| headers.iter().position(|value| value == "timestamp"))
+        .or_else(|| headers.iter().position(|value| value == "index"));
     let equity_column = headers.iter().position(|value| value == "equity_raw");
     let equity_columns = if equity {
         Some((

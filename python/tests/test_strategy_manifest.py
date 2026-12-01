@@ -399,7 +399,11 @@ def create_strategy(spec):
                 ]
             )
 
-        self.assertEqual(search_code, 0)
+        self.assertEqual(
+            search_code,
+            0,
+            f"search-strategy failed\nstdout:\n{search_output.getvalue()}\nstderr:\n{search_stderr.getvalue()}",
+        )
         summary = json.loads(search_output.getvalue())
         self.assertEqual(summary["candidate_count"], 9)
         self.assertEqual(summary["succeeded_candidates"], 9)
@@ -408,6 +412,16 @@ def create_strategy(spec):
         self.assertNotIn("没有训练/样本外切分", search_stderr.getvalue())
         self.assertTrue(summary["top_candidates"])
         self.assertTrue(html_path.is_file())
+        report_html = html_path.read_text(encoding="utf-8")
+        for expected in (
+            "候选排名",
+            "样本外折叠",
+            "first_training_window",
+            "equityChart",
+            "downloadFills",
+            "RunRecord",
+        ):
+            self.assertIn(expected, report_html)
 
     def test_class_validator_runs_for_each_search_candidate_factory_call(self):
         self._write_class_strategy()
