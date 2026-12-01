@@ -62,7 +62,11 @@ fn l1_tick_use_case_runs_the_rust_engine_and_publishes_verifiable_artifacts() {
         .and_then(|row| row.split(',').nth(1))
         .expect("last equity timestamp");
     assert_eq!(
-        report.equity.rows.first().and_then(|row| row["ts"].as_str()),
+        report
+            .equity
+            .rows
+            .first()
+            .and_then(|row| row["ts"].as_str()),
         Some(first_saved_timestamp),
         "report timestamps must use the ts column rather than the leading row index"
     );
