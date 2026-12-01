@@ -302,12 +302,12 @@ def _parser() -> argparse.ArgumentParser:
                           help="run directory for bars/spec/artifacts (default: runs/<strategy>)")
     quickstart = commands.add_parser(
         "quickstart",
-        help="create a sample, public-CCXT, or local Paper project and run its first workflow",
+        help="create a sample, public-CCXT, multi-venue, or local Paper project and run its first workflow",
     )
     quickstart.add_argument("directory", help="new project directory; must not contain an existing project")
     quickstart.add_argument(
-        "--profile", choices=("sample", "ccxt", "paper"), default="sample",
-        help="sample: offline backtest; ccxt: real public candles, read-only; paper: local Paper order and ledger flow",
+        "--profile", choices=("sample", "ccxt", "paper", "multi-venue"), default="sample",
+        help="sample: offline backtest; ccxt: public candles, read-only; paper: local Paper flow; multi-venue: offline paired-market backtest",
     )
     quickstart.add_argument("--rows", type=int, default=None, help="sample bars to generate (default: 600)")
     quickstart.add_argument(
@@ -797,6 +797,8 @@ def _run_quickstart(args: argparse.Namespace) -> tuple[int, dict[str, Any] | Non
         return _run_ccxt_quickstart(args)
     if args.profile == "paper":
         return _run_paper_quickstart(args)
+    if args.profile == "multi-venue":
+        return _run_multi_venue_quickstart(args)
     if any(
         value is not None
         for value in (
@@ -1092,6 +1094,124 @@ def _run_paper_quickstart(args: argparse.Namespace) -> tuple[int, dict[str, Any]
         },
         "paper": paper_result,
         "report_renderer": renderer,
+        "quickstart_output": completed.stdout,
+        "quickstart_diagnostics": completed.stderr,
+    }
+
+
+def _run_multi_venue_quickstart(args: argparse.Namespace) -> tuple[int, dict[str, Any] | None]:
+    """Run the Rust multi-market example from a Python wheel without exchange access."""
+    unsupported = {
+        "--rows": args.rows,
+        "--report-output": args.report_output,
+        "--exchange": args.exchange,
+        "--market-type": args.market_type,
+        "--instrument": args.instrument,
+        "--days": args.days,
+        "--timeframe": args.timeframe,
+        "--as-of-ms": args.as_of_ms,
+        "--strategy": args.strategy,
+    }
+    supplied = [name for name, value in unsupported.items() if value is not None]
+    if supplied:
+        raise ValueError(
+            f"multi-venue profile 不接受 {', '.join(supplied)}；它使用固定的离线双腿套利样例"
+        )
+    formats = "html" if args.format is None else args.format
+    if formats != "html":
+        raise ValueError("multi-venue profile 目前生成 HTML 报告；请使用 --format html")
+
+    from .report_renderer import require_report_renderer
+
+    renderer = require_report_renderer(args.cli)
+    executable = renderer["path"]
+    if not executable:
+        raise ValueError("匹配当前 Python wheel 的 qx-cli 不可用；请重新安装 qianxing wheel 或传入 --cli PATH")
+
+    project = Path(os.path.abspath(Path(args.directory).expanduser()))
+    command = [executable, "quickstart", str(project), "--profile", "multi-venue", "--html", "--json-result"]
+    if args.force:
+        command.append("--force")
+
+    environment = os.environ.copy()
+    environment["QX_PYTHON"] = sys.executable
+    completed = subprocess.run(
+        command,
+        check=False,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=environment,
+    )
+    if completed.returncode != 0:
+        if completed.stdout:
+            print(completed.stdout, file=sys.stderr, end="" if completed.stdout.endswith("\n") else "\n")
+        if completed.stderr:
+            print(completed.stderr, file=sys.stderr, end="" if completed.stderr.endswith("\n") else "\n")
+        return completed.returncode or 2, None
+
+    quickstart_result = _read_rust_quickstart_result(completed.stdout, "multi-venue", project)
+    if "network_accessed=false orders_sent=false" not in completed.stdout:
+        raise ValueError("Rust multi-venue quickstart did not prove that the sample run stayed offline")
+    report_path = _quickstart_project_path(
+        quickstart_result, "report_html_path", project, require_file=True
+    )
+    summary_path = _quickstart_project_path(
+        quickstart_result, "summary_path", project, require_file=True
+    )
+    runtime_path = _quickstart_project_path(
+        quickstart_result, "runtime_config_path", project, require_file=True
+    )
+    evidence_path = _quickstart_project_path(
+        quickstart_result, "evidence_bundle_path", project, require_file=True
+    )
+    for label, path in (
+        ("HTML report", report_path),
+        ("summary", summary_path),
+        ("EvidenceBundle", evidence_path),
+    ):
+        if path.stat().st_size == 0:
+            raise ValueError(f"Rust multi-venue quickstart produced an empty {label}: {path}")
+    verification = quickstart_result.get("verification")
+    if (
+        not isinstance(verification, dict)
+        or verification.get("integrity_verified") is not True
+        or verification.get("input_identity_recomputed") is not True
+    ):
+        raise ValueError("Rust multi-venue quickstart did not verify its EvidenceBundle")
+    run_identity = quickstart_result.get("run")
+    if (
+        not isinstance(run_identity, dict)
+        or not isinstance(run_identity.get("run_id"), str)
+        or not run_identity["run_id"].startswith("multi-composition:")
+        or not isinstance(run_identity.get("result_hash"), str)
+        or not run_identity["result_hash"]
+    ):
+        raise ValueError("Rust multi-venue quickstart is missing its composition identity")
+    return 0, {
+        "status": "succeeded",
+        "profile": "multi-venue",
+        "project_root": str(project),
+        "runtime_config_path": str(runtime_path),
+        "data": {
+            "source": "bundled_multi_venue_sample",
+            "is_sample": True,
+            "network_accessed": False,
+            "credentials_loaded": False,
+            "orders_submitted": False,
+        },
+        "report_renderer": renderer,
+        "report_format": "html",
+        "report_html_path": str(report_path),
+        "run_evidence": {
+            "bundle_path": str(evidence_path),
+            "integrity_verified": True,
+            "input_identity_recomputed": True,
+            "result_recomputed": verification.get("result_recomputed") is True,
+            "run_id": run_identity["run_id"],
+            "result_hash": run_identity["result_hash"],
+        },
         "quickstart_output": completed.stdout,
         "quickstart_diagnostics": completed.stderr,
     }
