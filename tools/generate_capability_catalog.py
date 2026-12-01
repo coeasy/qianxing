@@ -13,12 +13,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
-
 
 ROOT = Path(__file__).resolve().parents[1]
 MATRIX_PATH = Path("maturity/capability-matrix.yaml")
@@ -29,6 +29,7 @@ OUTPUT_PATHS = (
     Path("crates/qx-api/src/capability_catalog.generated.json"),
     Path("crates/qx-python/src/capability_catalog.generated.json"),
 )
+RUNTIME_VENUE_CAPABILITIES_PATH = Path("crates/qx-zhenlu/src/venue_capabilities.rs")
 MARKDOWN_OUTPUT_PATH = Path("docs/capability-catalog.md")
 MATRIX_SECTIONS = ("domains", "venues", "providers")
 EXECUTION_SCOPE_FIELDS = (
@@ -69,6 +70,22 @@ MATURITY_STAGES = (
     "production_approved",
 )
 EXECUTION_OPERATIONS = {"submit", "cancel", "amend", "query"}
+RUNTIME_EXECUTION_BINDINGS = {
+    "BinanceSpotVenue": "BINANCE_SPOT_VENUE_CAPABILITIES",
+    "CcxtProcessVenue": "CCXT_PROCESS_VENUE_CAPABILITIES",
+}
+RUNTIME_ADAPTER_PATHS = {
+    "BinanceSpotVenue": Path("crates/qx-adapter/src/binance.rs"),
+    "CcxtProcessVenue": Path("crates/qx-adapter/src/ccxt.rs"),
+}
+RUNTIME_ORDER_TYPE_VARIANTS = {
+    "Market": "market",
+    "Limit": "limit",
+    "Trigger": "trigger",
+    "StopLoss": "stop_loss",
+    "TakeProfit": "take_profit",
+    "Trailing": "trailing",
+}
 
 
 def read_yaml(path: Path) -> dict[str, Any]:
@@ -306,6 +323,130 @@ def account_query_scopes_for_row(
     return normalized
 
 
+def runtime_order_types_by_capability(source: str) -> dict[str, set[str]]:
+    """Read the typed runtime order gates used by the execution adapters.
+
+    This intentionally checks only scalar `Order` intents. Native OCO is a
+    grouped-order API and remains represented separately in product scopes.
+    If the Rust declarations change shape, fail closed instead of silently
+    skipping the cross-check.
+    """
+    variants_by_array: dict[str, set[str]] = {}
+    array_pattern = re.compile(
+        r"(?:pub\s+)?const\s+(?P<name>[A-Z][A-Z0-9_]*)\s*:\s*&\[VenueOrderType\]\s*=\s*&\[(?P<body>.*?)\];",
+        re.DOTALL,
+    )
+    for match in array_pattern.finditer(source):
+        variants = re.findall(r"VenueOrderType::([A-Za-z][A-Za-z0-9_]*)", match["body"])
+        if not variants:
+            raise ValueError(f"{RUNTIME_VENUE_CAPABILITIES_PATH}: {match['name']} has no order type variants")
+        unknown = sorted(set(variants) - set(RUNTIME_ORDER_TYPE_VARIANTS))
+        if unknown:
+            raise ValueError(
+                f"{RUNTIME_VENUE_CAPABILITIES_PATH}: unmapped VenueOrderType variants {unknown}"
+            )
+        if len(variants) != len(set(variants)):
+            raise ValueError(f"{RUNTIME_VENUE_CAPABILITIES_PATH}: duplicate variants in {match['name']}")
+        variants_by_array[match["name"]] = {
+            RUNTIME_ORDER_TYPE_VARIANTS[variant] for variant in variants
+        }
+
+    capabilities: dict[str, set[str]] = {}
+    capability_pattern = re.compile(
+        r"pub\s+const\s+(?P<name>[A-Z][A-Z0-9_]*)\s*:\s*VenueCapabilities\s*=\s*VenueCapabilities\s*\{(?P<body>.*?)\n\};",
+        re.DOTALL,
+    )
+    for match in capability_pattern.finditer(source):
+        order_types = re.search(r"\border_types\s*:\s*([A-Z][A-Z0-9_]*)\s*,", match["body"])
+        if order_types is None:
+            raise ValueError(
+                f"{RUNTIME_VENUE_CAPABILITIES_PATH}: {match['name']} has no order_types reference"
+            )
+        array_name = order_types.group(1)
+        if array_name not in variants_by_array:
+            raise ValueError(
+                f"{RUNTIME_VENUE_CAPABILITIES_PATH}: {match['name']} references unknown order set {array_name}"
+            )
+        capabilities[match["name"]] = variants_by_array[array_name]
+
+    missing = sorted(set(RUNTIME_EXECUTION_BINDINGS.values()) - set(capabilities))
+    if missing:
+        raise ValueError(
+            f"{RUNTIME_VENUE_CAPABILITIES_PATH}: runtime capability declarations missing {missing}"
+        )
+    return capabilities
+
+
+def validate_runtime_execution_scope_alignment(
+    matrix: dict[str, Any],
+    runtime_source: str,
+    adapter_sources: dict[str, str],
+) -> None:
+    """Require product scopes and adapter wiring to match scalar runtime gates."""
+    runtime_sets = runtime_order_types_by_capability(runtime_source)
+    rows = matrix.get("venues", [])
+    rows_by_name = {
+        row.get("name"): row for row in rows if isinstance(row, dict)
+    }
+    missing_rows = sorted(set(RUNTIME_EXECUTION_BINDINGS) - set(rows_by_name))
+    if missing_rows:
+        raise ValueError(f"runtime execution adapters missing product matrix rows {missing_rows}")
+    unbound_rows = sorted(
+        row.get("name", "<unnamed>")
+        for row in rows
+        if isinstance(row, dict)
+        and row.get("execution_scopes")
+        and row.get("name") not in RUNTIME_EXECUTION_BINDINGS
+    )
+    if unbound_rows:
+        raise ValueError(
+            f"product execution scopes are not bound to runtime capability gates: {unbound_rows}"
+        )
+
+    for name, capability_name in RUNTIME_EXECUTION_BINDINGS.items():
+        row = rows_by_name[name]
+        expected_path = RUNTIME_ADAPTER_PATHS[name]
+        if row.get("impl") != expected_path.as_posix():
+            raise ValueError(
+                f"venues/{name}: implementation path changed from the registered runtime adapter "
+                f"{expected_path.as_posix()}"
+            )
+        adapter_source = adapter_sources.get(name)
+        if adapter_source is None:
+            raise ValueError(f"venues/{name}: runtime adapter source is missing")
+        wired_capabilities = re.findall(
+            r"fn\s+capabilities\s*\(\s*&self\s*\)\s*->\s*&'static\s+"
+            r"qx_zhenlu::venue_capabilities::VenueCapabilities\s*\{\s*"
+            r"&qx_zhenlu::venue_capabilities::([A-Z][A-Z0-9_]*)\s*\}",
+            adapter_source,
+        )
+        if wired_capabilities != [capability_name]:
+            raise ValueError(
+                f"venues/{name}: adapter must wire exactly {capability_name}; "
+                f"found {wired_capabilities}"
+            )
+        scopes = row.get("execution_scopes")
+        if not isinstance(scopes, list) or not scopes:
+            raise ValueError(f"venues/{name}: runtime adapter requires explicit execution_scopes")
+        runtime_order_types = runtime_sets[capability_name]
+        for index, scope in enumerate(scopes):
+            matrix_order_types = {
+                shape.get("order_type")
+                for shape in scope.get("order_shapes", [])
+                if isinstance(shape, dict)
+            }
+            # OCO is a venue order-group intent, not a scalar VenueOrderType.
+            matrix_scalar_order_types = matrix_order_types - {"oco"}
+            if matrix_scalar_order_types != runtime_order_types:
+                undocumented = sorted(runtime_order_types - matrix_scalar_order_types)
+                unsupported = sorted(matrix_scalar_order_types - runtime_order_types)
+                raise ValueError(
+                    f"venues/{name}.execution_scopes[{index}]: runtime scalar order types and "
+                    f"product scope differ; missing_from_matrix={undocumented}, "
+                    f"missing_from_runtime={unsupported}"
+                )
+
+
 def build_catalog() -> dict[str, Any]:
     matrix = read_yaml(MATRIX_PATH)
     maturity = read_yaml(MATURITY_PATH)
@@ -455,6 +596,18 @@ def build_catalog() -> dict[str, Any]:
             f"maturity references are incomplete: "
             f"unlinked={sorted(set(maturity_records) - referenced_maturity)}"
         )
+
+    try:
+        runtime_source = (ROOT / RUNTIME_VENUE_CAPABILITIES_PATH).read_text(encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"cannot read {RUNTIME_VENUE_CAPABILITIES_PATH}: {error}") from error
+    adapter_sources: dict[str, str] = {}
+    for adapter_name, path in RUNTIME_ADAPTER_PATHS.items():
+        try:
+            adapter_sources[adapter_name] = (ROOT / path).read_text(encoding="utf-8")
+        except OSError as error:
+            raise ValueError(f"cannot read {path}: {error}") from error
+    validate_runtime_execution_scope_alignment(matrix, runtime_source, adapter_sources)
 
     all_scopes = [
         scope
@@ -631,6 +784,7 @@ def render_markdown(catalog: dict[str, Any]) -> str:
             "修改任一来源后，运行 `python tools/generate_capability_catalog.py` 更新本页、API 目录和 Python 原生桥接目录；`--check` 可验证所有生成物是否过期。",
             "",
             "来源：[`maturity/capability-matrix.yaml`](../maturity/capability-matrix.yaml)、[`maturity/capabilities.yaml`](../maturity/capabilities.yaml)、[`maturity/capability-crosswalk.yaml`](../maturity/capability-crosswalk.yaml)。",
+            "运行时普通订单能力会与 adapter 实际接线及 [运行时能力声明](../crates/qx-zhenlu/src/venue_capabilities.rs) 自动交叉核验；OCO 属于订单组接口，单独登记。",
             "",
         ]
     )

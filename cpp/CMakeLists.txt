@@ -141,13 +141,14 @@ option(QX_BUILD_JSONL_EXAMPLE "Build the external JSONL strategy example" OFF)
 if(QX_BUILD_JSONL_EXAMPLE)
     find_package(nlohmann_json CONFIG QUIET)
     if(NOT TARGET nlohmann_json::nlohmann_json)
-        # 只有 Linux 发行版提供现成的 CONFIG 包；Windows/macOS 上退化为按 URL 拉取
-        # 同一版本的 header-only 目标，让三平台跑同一条 JSONL + 共享内存环验收。
+        # 优先使用已安装的 CONFIG 包；回退时固定版本和归档摘要，并从 codeload
+        # 直接取源归档，避免 GitHub Release 的短期签名重定向被缓存后过期。
         include(FetchContent)
         set(JSON_BuildTests OFF CACHE INTERNAL "")
         set(JSON_Install OFF CACHE INTERNAL "")
         FetchContent_Declare(nlohmann_json
-            URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz)
+            URL https://codeload.github.com/nlohmann/json/tar.gz/refs/tags/v3.11.3
+            URL_HASH SHA256=0d8ef5af7f9794e3263480193c491549b2ba6cc74bb018906202ada498a79406)
         FetchContent_MakeAvailable(nlohmann_json)
     endif()
     add_executable(qianxing_strategy_jsonl examples/jsonl_strategy.cpp)

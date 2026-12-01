@@ -77,3 +77,4 @@ C++: client.query_product_capability(query_json) accepts the same JSON body
 修改任一来源后，运行 `python tools/generate_capability_catalog.py` 更新本页、API 目录和 Python 原生桥接目录；`--check` 可验证所有生成物是否过期。
 
 来源：[`maturity/capability-matrix.yaml`](../maturity/capability-matrix.yaml)、[`maturity/capabilities.yaml`](../maturity/capabilities.yaml)、[`maturity/capability-crosswalk.yaml`](../maturity/capability-crosswalk.yaml)。
+运行时普通订单能力会与 adapter 实际接线及 [运行时能力声明](../crates/qx-zhenlu/src/venue_capabilities.rs) 自动交叉核验；OCO 属于订单组接口，单独登记。
