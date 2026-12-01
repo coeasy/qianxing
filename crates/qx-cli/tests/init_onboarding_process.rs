@@ -110,10 +110,17 @@ fn advertised_commands_only_name_files_the_profile_generated() {
         ]
         .iter()
         .any(|name| root.join(name).is_file());
+        let has_multi_frames = [
+            root.join("data/qianxing-multi-venue-arbitrage/btc-usdt-okx.bar-frame.json"),
+            root.join("data/qianxing-multi-venue-arbitrage/btc-usdt-binance.bar-frame.json"),
+            root.join("qianxing.crypto.multi-venue-perpetual-spec.example.json"),
+        ]
+        .iter()
+        .all(|path| path.is_file());
         assert_eq!(
             advertised.is_some(),
-            has_frame,
-            "profile={profile} may advertise backtest only when it generated a BarFrame: {advertised:?}"
+            has_frame || (profile == "multi-venue" && has_multi_frames),
+            "profile={profile} may advertise backtest only when it generated all required frame/spec inputs: {advertised:?}"
         );
         for argument in advertised
             .iter()
@@ -136,7 +143,9 @@ fn advertised_backtest_commands_run_as_printed() {
         ("base", None),
         ("builtin", Some("macd")),
         ("paper", None),
+        ("ccxt", None),
         ("ashare", None),
+        ("multi-venue", None),
         ("research-local", None),
         ("crypto-paper", None),
     ] {
@@ -148,8 +157,13 @@ fn advertised_backtest_commands_run_as_printed() {
             .unwrap_or_else(|| panic!("profile={profile} should advertise backtest:\n{stdout}"));
         let (code, output) = run_as_printed(&command);
         assert_eq!(code, Some(0), "{command} failed:\n{output}");
+        let has_result_identity = if command.contains("backtest multi-builtin") {
+            output.contains("result_hashes=")
+        } else {
+            output.contains("result_hash=")
+        };
         assert!(
-            output.contains("result_hash="),
+            has_result_identity,
             "{command} exited successfully without a result hash:\n{output}"
         );
         if let Some(summary) = output
@@ -179,7 +193,9 @@ fn readme_recommended_flow_runs_line_by_line() {
         ("base", None),
         ("builtin", Some("macd")),
         ("paper", None),
+        ("ccxt", None),
         ("ashare", None),
+        ("multi-venue", None),
         ("research-local", None),
         ("crypto-paper", None),
     ] {
@@ -190,6 +206,12 @@ fn readme_recommended_flow_runs_line_by_line() {
         assert_eq!(code, Some(0), "init --profile {profile} failed:\n{stdout}");
         let readme = std::fs::read_to_string(root.join("README.qianxing.md"))
             .expect("init should generate README.qianxing.md");
+        if matches!(profile, "ccxt" | "multi-venue") {
+            assert!(
+                readme.contains("不是交易所当前规则"),
+                "profile={profile} must disclose that offline margin tiers are examples"
+            );
+        }
         let flow = readme
             .split("```text\n")
             .nth(1)
@@ -214,16 +236,9 @@ fn readme_recommended_flow_runs_line_by_line() {
         }
 
         let backtest_prefix = format!("{program} backtest ");
-        let normalized_runtime = runtime.replace('\\', "/");
-        let bound_backtest = commands.iter().any(|line| {
-            line.strip_prefix(backtest_prefix.as_str())
-                .is_some_and(|arguments| {
-                    arguments
-                        .split_whitespace()
-                        .next()
-                        .is_some_and(|path| path.replace('\\', "/") == normalized_runtime)
-                })
-        });
+        let any_backtest = commands
+            .iter()
+            .any(|line| line.starts_with(&backtest_prefix));
         let tail = *commands
             .last()
             .expect("README flow has at least one command");
@@ -232,7 +247,7 @@ fn readme_recommended_flow_runs_line_by_line() {
                 tail.starts_with(&format!("{program} paper-check")),
                 "{tail}"
             );
-        } else if bound_backtest {
+        } else if any_backtest {
             assert!(!tail.contains("paper-check"), "{tail}");
             assert!(
                 tail.starts_with(&format!("{program} report")) && tail.ends_with("--json"),
@@ -241,7 +256,7 @@ fn readme_recommended_flow_runs_line_by_line() {
         } else {
             assert!(
                 tail.starts_with(&format!("{program} backtest")),
-                "profile={profile} tail={tail} bound_backtest={bound_backtest} runtime={runtime} commands={commands:?}"
+                "profile={profile} tail={tail} runtime={runtime} commands={commands:?}"
             );
         }
         let _ = std::fs::remove_dir_all(root);

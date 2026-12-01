@@ -77,6 +77,8 @@ qx-cli strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 
 `README.qianxing.md` 会同时写出本次实际生效的参数、各旋钮的最低有效值和参数关系；MACD 等无可调旋钮的策略会明确列出固定窗口。有效边界只是输入校验，不代表推荐的盈利参数。
 
+当前源码构建的 CLI 还会为 `init --profile multi-venue` 生成双腿样例回测命令：它复用项目内两份对齐的 BarFrame 与按完整交易所标的解析的共享市场规格，走 `backtest multi-builtin`，并把可逐条执行的流程写入 README。该路径只使用仓库附带的离线样例，不访问交易所、不读取凭据，也不提交订单。OKX 衍生品离线样例的 10x / 10% 初始保证金 / 5% 维持保证金档位仅用于演示，不代表交易所当前规则；正式研究应换成已核验的冻结规格。v0.4.2 预编译 CLI 不含此改进。
+
 脚本可追加 `--json` 获得 schema v1 初始化结果：JSON 给出运行时配置、BarFrame、README、复制资产和可选项目清单的绝对路径，以及 `next_command` 参数数组。成功时 stdout 只有 JSON；失败时退出码为 2，stderr 返回带错误码的 JSON。消费端可直接用数组启动下一条 `strategy backtest` 命令，无需解析人类提示文本。
 
 脚本或 SDK 可通过 `qx-cli strategy list --json`（或 `qx-cli builtin-strategies --json`）读取同一份 schema v1 目录；它提供策略名称、说明、实际可用的回测入口、信号参数列表，以及 `research_guidance` 中的策略类别、OHLCV 数据要求、目标信号合同和实现限制。`signal_parameters` 还给出每个实际生效旋钮的默认值、最低有效值、单位与参数关系；MACD 的固定窗口通过 `fixed_signal_parameters` 暴露。这些是代码接受边界与默认配置，不是推荐收益参数或盈利保证。stdout 只包含 JSON。目录里的费用、仓位、风控和撮合提示不会替代具体运行配置，也不表示该策略已通过任何交易所实盘验收。
