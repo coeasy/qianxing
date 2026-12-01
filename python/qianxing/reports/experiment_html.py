@@ -29,6 +29,21 @@ MAX_MULTI_MARKET_EQUITY_POINTS = 65_536
 MAX_MULTI_MARKET_CONTRIBUTION_POINTS = 1_000
 MAX_MULTI_MARKET_RUN_BYTES = 32 * 1024 * 1024
 
+_EQUITY_CSV_SCHEMA_VERSIONS = {
+    ("ts", "equity_raw", "position_raw"): 1,
+    ("ts", "equity_raw", "equity_exact", "position_raw"): 2,
+    ("index", "ts", "equity_raw", "position_raw"): 3,
+    (
+        "index",
+        "ts",
+        "primary_equity_raw",
+        "reference_equity_raw",
+        "equity_raw",
+        "equity_exact",
+    ): 4,
+    ("index", "ts", "equity_raw", "equity_exact", "position_raw"): 5,
+}
+
 
 def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True, default=str)
@@ -53,6 +68,21 @@ def _mapping(value: Any) -> Mapping[str, Any]:
 
 def _sequence(value: Any) -> Sequence[Any]:
     return value if isinstance(value, (list, tuple)) else ()
+
+
+def _equity_csv_schema_version(payload: bytes) -> int:
+    try:
+        header = tuple(
+            payload.splitlines()[0]
+            .decode("utf-8-sig", errors="strict")
+            .split(",")
+        )
+    except (IndexError, UnicodeDecodeError) as exc:
+        raise ValueError("candidate equity CSV has no valid header") from exc
+    schema_version = _EQUITY_CSV_SCHEMA_VERSIONS.get(header)
+    if schema_version is None:
+        raise ValueError("candidate equity CSV header is unsupported")
+    return schema_version
 
 
 def _text(value: Any) -> str:
@@ -279,11 +309,7 @@ def load_verified_candidate_details(
                 if name == "summary":
                     expected_schema_version = summary.get("schema_version")
                 elif name == "equity":
-                    try:
-                        equity_header = payloads["equity"].splitlines()[0].decode("utf-8-sig").split(",")
-                    except (IndexError, UnicodeDecodeError) as exc:
-                        raise ValueError("candidate equity CSV has no valid header") from exc
-                    expected_schema_version = 2 if "equity_exact" in equity_header else 1
+                    expected_schema_version = _equity_csv_schema_version(payloads["equity"])
                 elif name == "fills":
                     # RunRecord V2 writes fills schema v2 today, while the Rust
                     # reader intentionally accepts historical v1 and compatible

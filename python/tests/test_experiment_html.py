@@ -604,6 +604,32 @@ class ExperimentHtmlTest(unittest.TestCase):
                 run["equity"][-1]["equity_exact"], "105.0000000002"
             )
 
+    def test_exact_indexed_equity_csv_v5_is_verified_and_embedded(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            result, paths = self.verified_artifact_result(
+                Path(temporary), absolute_paths=True, exact_equity=True
+            )
+            equity_bytes = (
+                b"index,ts,equity_raw,equity_exact,position_raw\n"
+                b"0,1,100,100.0000000001,0\n"
+                b"1,2,105,105.0000000002,1\n"
+            )
+            paths["equity"].write_bytes(equity_bytes)
+            record = json.loads(paths["run_record"].read_text(encoding="utf-8"))
+            equity_ref = next(
+                row for row in record["artifact_refs"] if row["name"] == "equity"
+            )
+            equity_ref["schema_version"] = 5
+            equity_ref["artifact_id"] = hashlib.sha256(equity_bytes).hexdigest()
+            equity_ref["byte_len"] = len(equity_bytes)
+            paths["run_record"].write_text(json.dumps(record), encoding="utf-8")
+
+            details = load_verified_candidate_details(result, base_dir=temporary)
+
+        self.assertEqual(
+            details["runs"][0]["equity"][-1]["equity_exact"], "105.0000000002"
+        )
+
     def test_run_record_fills_schema_v2_requires_exact_fill_columns(self):
         with tempfile.TemporaryDirectory() as temporary:
             result, paths = self.verified_artifact_result(Path(temporary), absolute_paths=True)
