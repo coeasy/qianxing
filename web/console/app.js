@@ -585,6 +585,16 @@ async function refreshHealth() {
   renderRuntimeOverview();
 }
 
+function runtimeSnapshotAgeText(asOf, nowMs = Date.now()) {
+  if (asOf === null || asOf === undefined || asOf === "") return "未知";
+  try {
+    const ageMs = BigInt(nowMs) - BigInt(asOf);
+    return ageMs < 0n ? "时间超前" : `${ageMs}ms`;
+  } catch (_) {
+    return "时点无效";
+  }
+}
+
 function runtimeOverviewRows(facts) {
   const rows = [];
   const health = facts.health;
@@ -607,7 +617,7 @@ function runtimeOverviewRows(facts) {
   } else {
     const header = snapshot.body && snapshot.body.header || {};
     rows.push(["账户", header.account_id || header.venue_id
-      ? `${header.account_id || "未知账户"} / ${header.venue_id || "未知 venue"}; event_seq=${header.event_seq ?? "未知"}`
+      ? `${header.account_id || "未知账户"} / ${header.venue_id || "未知 venue"}; as_of=${tsText(header.as_of)}; age=${runtimeSnapshotAgeText(header.as_of)}; event_seq=${header.event_seq ?? "未知"}`
       : "快照缺少账户或 venue 身份，状态未知"]);
   }
 
