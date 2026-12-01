@@ -739,7 +739,9 @@ def wheel_builder_check() -> None:
             f"qianxing/_bin 位置 {staged}，maturin build 位置 {build}：装载晚于打包或缺失时 wheel 没有报告渲染器",
         )
         if path == ps1:
-            target_dir_setup = text.find("$CargoTargetDirectory = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR))")
+            target_dir_setup = text.find(
+                "$CargoTargetDirectory = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR))"
+            )
             target_dir_export = text.find("$env:CARGO_TARGET_DIR = $CargoTargetDirectory")
             renderer_target = text.find('Join-Path $CargoTargetDirectory "release/qx-cli.exe"')
             check(
@@ -756,7 +758,9 @@ def wheel_builder_check() -> None:
                 f"OutputPath/root/create/use positions: {output_path}/{output_create}/{output_use}",
             )
         else:
-            target_dir_setup = text.find('cargo_target_directory="${CARGO_TARGET_DIR:-${repository_root}/target}"')
+            target_dir_setup = text.find(
+                'cargo_target_directory="${CARGO_TARGET_DIR:-${repository_root}/target}"'
+            )
             target_dir_export = text.find('export CARGO_TARGET_DIR="${cargo_target_directory}"')
             renderer_target = text.find('"${cargo_target_directory}/release/qx-cli"')
             check(
