@@ -3,7 +3,7 @@ mod common;
 use common::{depth_spec as spec, scratch};
 use qx_app::{
     run_depth_experiment, AppErrorCategory, CallerCapability, DepthBacktestSpec,
-    ExperimentParameterSpace, RunContext, RunDepthExperimentSpec, RunStatus,
+    ExperimentParameterSpace, ExperimentSplitPlan, RunContext, RunDepthExperimentSpec, RunStatus,
     StrategyArtifactIdentity,
 };
 use qx_core::{Quantity, Side, SCALE};
@@ -22,6 +22,7 @@ fn tick_parameter_experiment_is_deterministic_and_isolates_bad_candidates() {
             values: vec![2, 4],
         }],
         strategy_kinds: Vec::new(),
+        split_plan: None,
     };
     let context = RunContext::new(CallerCapability::Research, "tick-grid");
     let result = run_depth_experiment(&spec, &context).expect("Tick parameter grid");
@@ -108,6 +109,90 @@ fn tick_parameter_experiment_is_deterministic_and_isolates_bad_candidates() {
 }
 
 #[test]
+fn depth_experiment_selects_from_training_windows_and_reports_walk_forward_oos() {
+    let root = scratch("depth-experiment-oos");
+    let mut spec = RunDepthExperimentSpec {
+        schema_version: 1,
+        experiment_id: "depth-oos-grid".into(),
+        base: spec("unused-depth-oos-grid", &root, "l1", 1),
+        parameter_space: vec![ExperimentParameterSpace {
+            name: "quantity_raw".into(),
+            values: vec![SCALE, SCALE * 2],
+        }],
+        strategy_kinds: Vec::new(),
+        split_plan: Some(ExperimentSplitPlan {
+            train_bars: 18,
+            test_bars: 8,
+            walk_forward: true,
+            step_bars: 11,
+            purge_bars: 2,
+            embargo_bars: 3,
+        }),
+    };
+    spec.base.strategy.fast_window = 2;
+    spec.base.strategy.slow_window = 3;
+    let result = run_depth_experiment(
+        &spec,
+        &RunContext::new(CallerCapability::Research, "depth-oos-grid"),
+    )
+    .expect("depth grid should include snapshot-indexed OOS results");
+
+    assert_eq!(result.completed_candidates, 2);
+    assert_eq!(result.ranking.len(), 2);
+    assert_eq!(
+        result.ranking_basis,
+        Some(qx_app::DepthExperimentRankingBasis::FirstTrainingWindow)
+    );
+    let report = result.out_of_sample.as_ref().expect("walk-forward report");
+    assert_eq!(report.folds.len(), 2);
+    assert_eq!(report.folds[0].train_range, [0, 18]);
+    assert_eq!(report.folds[0].purge_range, Some([18, 20]));
+    assert_eq!(report.folds[0].test_range, [20, 28]);
+    assert_eq!(report.folds[0].embargo_range, Some([28, 31]));
+    assert_eq!(report.folds[1].train_range, [11, 29]);
+    assert_eq!(report.folds[1].test_range, [31, 39]);
+    assert!(report.cross_fold_robustness.is_some());
+
+    let first_ranked = &result.ranking[0];
+    let first_candidate = result
+        .candidates
+        .iter()
+        .find(|candidate| candidate.ordinal == first_ranked.ordinal)
+        .unwrap();
+    let outcome = first_candidate.outcome.as_ref().unwrap();
+    let equity_payload = std::fs::read_to_string(&outcome.artifacts.equity).unwrap();
+    let header = equity_payload.lines().next().unwrap();
+    let equity_column = header
+        .split(',')
+        .position(|column| column == "equity_raw")
+        .unwrap();
+    let equity = equity_payload
+        .lines()
+        .skip(1)
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            line.split(',')
+                .nth(equity_column)
+                .unwrap()
+                .parse::<i128>()
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let expected_training_return = (equity[17] - equity[0]) * 10_000 / equity[0];
+    assert_eq!(
+        i64::from(first_ranked.return_bps),
+        expected_training_return as i64
+    );
+    assert_eq!(
+        report.folds[0].selected_ordinal, first_ranked.ordinal,
+        "first fold selection and public ranking must share the same training-only basis"
+    );
+    let report_json = std::fs::read_to_string(&result.artifact_path).unwrap();
+    let parsed = qx_app::RunDepthExperimentResult::from_json(&report_json).unwrap();
+    assert_eq!(parsed, result);
+}
+
+#[test]
 fn depth_experiment_preserves_i128_candidate_facts_in_standard_artifacts() {
     let root = scratch("depth-experiment-i128");
     let spec = RunDepthExperimentSpec {
@@ -119,6 +204,7 @@ fn depth_experiment_preserves_i128_candidate_facts_in_standard_artifacts() {
             values: vec![i128::MAX],
         }],
         strategy_kinds: Vec::new(),
+        split_plan: None,
     };
     let context = RunContext::new(CallerCapability::Research, "depth-i128-grid");
     let result = run_depth_experiment(&spec, &context)
@@ -198,6 +284,7 @@ fn caller_strategy_factory_runs_fresh_tick_candidates_and_cancellable_handle() {
             values: vec![SCALE, 2 * SCALE],
         }],
         strategy_kinds: Vec::new(),
+        split_plan: None,
     };
     let identity = StrategyArtifactIdentity {
         strategy_id: spec.base.strategy.strategy_id.clone(),
@@ -266,6 +353,7 @@ fn order_book_parameter_experiment_returns_a_cancellable_run_handle() {
             values: vec![SCALE],
         }],
         strategy_kinds: Vec::new(),
+        split_plan: None,
     };
     spec.base.run_id = "unused-book-grid".into();
     let mut handle = spec.start(RunContext::new(
@@ -303,6 +391,7 @@ fn market_making_parameter_grid_changes_the_shared_strategy_configuration() {
             values: vec![50, 500],
         }],
         strategy_kinds: Vec::new(),
+        split_plan: None,
     };
     let result = run_depth_experiment(
         &spec,
@@ -360,6 +449,7 @@ fn order_book_strategy_selection_runs_classic_strategies_deterministically() {
         base,
         parameter_space: Vec::new(),
         strategy_kinds: kinds.to_vec(),
+        split_plan: None,
     };
     let context = RunContext::new(
         CallerCapability::Research,
@@ -456,6 +546,7 @@ fn depth_strategy_selection_forms_a_bounded_strategy_parameter_product() {
             qx_strategy::BuiltinStrategyKind::Momentum,
             qx_strategy::BuiltinStrategyKind::SmaCross,
         ],
+        split_plan: None,
     };
     assert_eq!(spec.validate().unwrap(), 4);
     let result = run_depth_experiment(

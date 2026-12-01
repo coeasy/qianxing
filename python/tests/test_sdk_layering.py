@@ -1820,6 +1820,8 @@ class TopLevelStabilityTest(unittest.TestCase):
                 "run_manifest",
                 "run_record",
                 "artifact_locations",
+                "ranking_basis",
+                "out_of_sample",
             },
             rust_fields - set(schema["required"]),
         )

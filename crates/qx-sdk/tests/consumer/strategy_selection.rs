@@ -224,6 +224,7 @@ fn the_rust_sdk_facade_selects_classic_strategies_over_order_book_data() {
             },
             parameter_space: Vec::new(),
             strategy_kinds: kinds,
+            split_plan: None,
         })
         .expect("Rust SDK should run the shared OrderBook strategy experiment");
     assert_eq!(result.total_candidates, 10);
@@ -380,6 +381,7 @@ fn rust_sdk_depth_experiment_factory_runs_parameterized_custom_strategies() {
             values: vec![1_000_000_000, 2_000_000_000],
         }],
         strategy_kinds: Vec::new(),
+        split_plan: None,
     };
     let identity = StrategyArtifactIdentity {
         strategy_id: "sdk-depth-grid".into(),

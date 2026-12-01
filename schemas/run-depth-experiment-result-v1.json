@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://qianxing.local/schemas/run-depth-experiment-result-v1.json",
   "title": "Qianxing RunDepthExperimentResult v1",
-  "description": "Bounded Tick/OrderBook experiment output with candidate isolation and deterministic return/drawdown ranking.",
+  "description": "Bounded Tick/OrderBook experiment output with candidate isolation, deterministic ranking, and optional snapshot-indexed walk-forward reports.",
   "type": "object",
   "required": ["schema_version", "experiment_id", "spec_fingerprint", "total_candidates", "completed_candidates", "succeeded_candidates", "failed_candidates", "candidates", "ranking", "artifact_path"],
   "properties": {
@@ -15,6 +15,8 @@
     "failed_candidates": {"type": "integer", "minimum": 0, "maximum": 256},
     "candidates": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/Candidate"}},
     "ranking": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/RankedCandidate"}},
+    "ranking_basis": {"const": "first_training_window"},
+    "out_of_sample": {"$ref": "#/$defs/OutOfSampleReport"},
     "artifact_path": {"type": "string", "minLength": 1},
     "canonical_run_spec_json": {"type": "string", "minLength": 1},
     "canonical_run_spec_fingerprint": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
@@ -53,6 +55,14 @@
   ],
   "allOf": [
     {
+      "if": {"required": ["ranking_basis"]},
+      "then": {"required": ["out_of_sample"]}
+    },
+    {
+      "if": {"required": ["out_of_sample"]},
+      "then": {"required": ["ranking_basis"]}
+    },
+    {
       "if": {"required": ["result_hash"]},
       "then": {"required": ["canonical_run_spec_json", "canonical_run_spec_fingerprint", "input_data_fingerprint", "run_manifest", "run_record", "artifact_locations"]}
     },
@@ -85,6 +95,60 @@
         "return_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
         "max_drawdown_bps": {"type": "integer", "minimum": 0, "maximum": 4294967295},
         "result_hash": {"type": "string", "pattern": "^[0-9a-f]{16}$"}
+      },
+      "additionalProperties": false
+    },
+    "FoldReport": {
+      "type": "object",
+      "required": ["fold", "train_range", "test_range", "selected_ordinal", "selected_parameters", "in_sample_return_bps", "out_of_sample_return_bps"],
+      "properties": {
+        "fold": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "train_range": {"$ref": "#/$defs/TimeRange"},
+        "test_range": {"$ref": "#/$defs/TimeRange"},
+        "purge_range": {"$ref": "#/$defs/TimeRange"},
+        "embargo_range": {"$ref": "#/$defs/TimeRange"},
+        "selected_ordinal": {"type": "integer", "minimum": 1, "maximum": 256},
+        "selected_strategy_kind": {"enum": ["sma_cross", "ema_cross", "macd", "rsi", "bollinger", "donchian_breakout", "momentum", "mean_reversion", "grid", "atr_trend", "keltner_trend", "vwap_reversion", "volatility_breakout"]},
+        "selected_parameters": {"type": "object", "additionalProperties": {"type": "integer", "minimum": -170141183460469231731687303715884105728, "maximum": 170141183460469231731687303715884105727}},
+        "in_sample_return_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "selected_training_robustness_score_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "selected_training_max_drawdown_bps": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "max_training_drawdown_bps": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "out_of_sample_return_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
+      },
+      "additionalProperties": false
+    },
+    "TimeRange": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "OutOfSampleReport": {
+      "type": "object",
+      "required": ["folds", "in_sample_return_bps", "out_of_sample_return_bps", "degradation_bps"],
+      "properties": {
+        "folds": {"type": "array", "minItems": 1, "maxItems": 10000, "items": {"$ref": "#/$defs/FoldReport"}},
+        "in_sample_return_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "out_of_sample_return_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "degradation_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "cross_fold_robustness": {"$ref": "#/$defs/CrossFoldRobustness"}
+      },
+      "additionalProperties": false
+    },
+    "CrossFoldRobustness": {
+      "type": "object",
+      "required": ["folds_evaluated", "positive_training_folds", "minimum_training_return_bps", "worst_training_drawdown_bps", "positive_out_of_sample_folds", "minimum_out_of_sample_return_bps"],
+      "properties": {
+        "folds_evaluated": {"type": "integer", "minimum": 1, "maximum": 10000},
+        "positive_training_folds": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "minimum_training_return_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
+        "worst_training_drawdown_bps": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "positive_out_of_sample_folds": {"type": "integer", "minimum": 0, "maximum": 10000},
+        "minimum_out_of_sample_return_bps": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647}
       },
       "additionalProperties": false
     }
