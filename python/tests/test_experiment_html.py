@@ -57,9 +57,14 @@ class ExperimentHtmlTest(unittest.TestCase):
         )
 
     def verified_artifact_result(
-        self, root: Path, *, absolute_paths: bool = False, exact_equity: bool = False
+        self,
+        root: Path,
+        *,
+        absolute_paths: bool = False,
+        exact_equity: bool = False,
+        run_id: str = "run-verified",
     ):
-        run_dir = root / "runs" / "run-verified"
+        run_dir = root / "runs" / run_id
         run_dir.mkdir(parents=True)
         paths = {
             "summary": run_dir / "summary.json",
@@ -73,7 +78,6 @@ class ExperimentHtmlTest(unittest.TestCase):
             name: str(path) if absolute_paths else relative[name]
             for name, path in paths.items()
         }
-        run_id = "run-verified"
         data_fingerprint = "barframe:0123456789abcdef"
         result_hash = "0123456789abcdef"
         summary = {
@@ -455,6 +459,65 @@ class ExperimentHtmlTest(unittest.TestCase):
         self.assertNotIn("<script src=", page)
         self.assertIn("max_drawdown_bps", page)
 
+    def test_depth_experiment_report_uses_training_ranking_and_oos_folds(self):
+        result = {
+            "schema_version": 1,
+            "experiment_id": "depth-walk-forward",
+            "total_candidates": 2,
+            "completed_candidates": 2,
+            "succeeded_candidates": 2,
+            "failed_candidates": 0,
+            "ranking_basis": "first_training_window",
+            "candidates": [
+                {
+                    "ordinal": 0,
+                    "parameters": {"fast_window": 2},
+                    "outcome": {"run_id": "depth-run-0", "fills": 1},
+                },
+                {
+                    "ordinal": 1,
+                    "parameters": {"fast_window": 3},
+                    "outcome": {"run_id": "depth-run-1", "fills": 2},
+                },
+            ],
+            "ranking": [
+                {
+                    "rank": 1,
+                    "ordinal": 1,
+                    "run_id": "depth-run-1",
+                    "return_bps": 85,
+                    "max_drawdown_bps": 12,
+                },
+                {
+                    "rank": 2,
+                    "ordinal": 0,
+                    "run_id": "depth-run-0",
+                    "return_bps": 40,
+                    "max_drawdown_bps": 8,
+                },
+            ],
+            "out_of_sample": {
+                "folds": [
+                    {
+                        "fold": 1,
+                        "train_range": [0, 18],
+                        "test_range": [20, 28],
+                        "selected_parameters": {"fast_window": 3},
+                        "in_sample_return_bps": 85,
+                        "out_of_sample_return_bps": 20,
+                    }
+                ]
+            },
+            "artifact_path": "runs/depth-walk-forward.json",
+        }
+
+        page = render_experiment_html(result)
+
+        self.assertIn("first_training_window", page)
+        self.assertIn("样本外折叠", page)
+        self.assertLess(page.index("depth-run-1"), page.index("depth-run-0"))
+        self.assertIn("<td>20</td>", page)
+
     def test_verified_candidate_details_are_hash_checked_and_rendered(self):
         with tempfile.TemporaryDirectory() as temporary:
             result, _ = self.verified_artifact_result(Path(temporary), absolute_paths=True)
@@ -500,6 +563,34 @@ class ExperimentHtmlTest(unittest.TestCase):
             self.assertIn("精确权益、成交额与费用", page)
             self.assertIn("0.000000000123", page)
             self.assertIn("0.000000987654321123", page)
+
+    def test_depth_candidate_details_follow_the_training_rank_order(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            first, _ = self.verified_artifact_result(root, absolute_paths=True, run_id="depth-run-0")
+            second, _ = self.verified_artifact_result(root, absolute_paths=True, run_id="depth-run-1")
+            candidates = [first["candidates"][0], second["candidates"][0]]
+            candidates[0]["ordinal"] = 0
+            candidates[1]["ordinal"] = 1
+            result = {
+                "candidates": candidates,
+                "ranking": [
+                    {"rank": 1, "ordinal": 1, "run_id": "depth-run-1"},
+                    {"rank": 2, "ordinal": 0, "run_id": "depth-run-0"},
+                ],
+            }
+
+            details = load_verified_candidate_details(
+                result,
+                base_dir=root,
+                rust_verifier=lambda _: SimpleNamespace(
+                    verified=True,
+                    checks=("summary", "equity", "fills", "replay"),
+                    mismatches=(),
+                ),
+            )
+
+        self.assertEqual([row["run_id"] for row in details["runs"]], ["depth-run-1", "depth-run-0"])
 
     def test_exact_equity_csv_v2_is_verified_and_embedded_in_research_details(self):
         with tempfile.TemporaryDirectory() as temporary:

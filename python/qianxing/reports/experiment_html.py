@@ -194,10 +194,15 @@ def load_verified_candidate_details(
     root = root.resolve(strict=True)
     candidates = [row for row in _sequence(result.get("candidates")) if isinstance(row, Mapping)]
     ranks = {
+        row.get("run_id"): row.get("rank")
+        for row in _sequence(result.get("ranking"))
+        if isinstance(row, Mapping) and isinstance(row.get("run_id"), str)
+    }
+    ranks.update({
         _mapping(row.get("run")).get("run_id"): row.get("rank")
         for row in _sequence(_mapping(result.get("comparison")).get("runs"))
         if isinstance(row, Mapping)
-    }
+    })
     comparison_runs = {
         _mapping(row.get("run")).get("run_id"): _mapping(row.get("run"))
         for row in _sequence(_mapping(result.get("comparison")).get("runs"))
@@ -1102,6 +1107,7 @@ def render_experiment_html(result: Mapping[str, Any]) -> str:
         ("Failed", document.get("failed_candidates", "—")),
         ("Strategy", document.get("target_strategy_id", document.get("strategy_id"))),
         ("Search", search.get("algorithm")),
+        ("Ranking basis", document.get("ranking_basis")),
         ("Artifact", artifact_path),
     ]
     overview = '<div class="cards">' + "".join(
