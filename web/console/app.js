@@ -151,6 +151,7 @@ const state = {
     health: null,
     ready: null,
     snapshot: null,
+    eventDelivery: null,
     reconciliation: null,
     deployments: null,
     refreshError: null,
@@ -595,6 +596,40 @@ function runtimeSnapshotAgeText(asOf, nowMs = Date.now()) {
   }
 }
 
+function runtimeEventDeliveryText(delivery, nowMs = Date.now()) {
+  if (!delivery || delivery.receivedAt === null || delivery.receivedAt === undefined) return "尚未收到事件";
+  let ageMs;
+  try {
+    ageMs = BigInt(nowMs) - BigInt(delivery.receivedAt);
+  } catch (_) {
+    return "接收时点无效";
+  }
+  if (ageMs < 0n) return "接收时点超前（请核对浏览器时钟）";
+
+  const age = ageMs < 1_000n
+    ? `${ageMs}ms`
+    : ageMs < 60_000n
+      ? `${ageMs / 1_000n}s`
+      : ageMs < 3_600_000n
+        ? `${ageMs / 60_000n}min`
+        : `${ageMs / 3_600_000n}h`;
+  const source = typeof delivery.source === "string" && delivery.source.trim()
+    ? delivery.source
+    : "来源未知";
+  const eventSeq = delivery.eventSeq === null || delivery.eventSeq === undefined
+    ? "未知"
+    : String(delivery.eventSeq);
+  return `${source}；event_seq=${eventSeq}；${age} 前（浏览器接收时间）`;
+}
+
+function noteEventDelivery(source, eventSeq) {
+  state.runtimeOverview.eventDelivery = {
+    receivedAt: Date.now(),
+    source,
+    eventSeq: eventSeq ?? null,
+  };
+}
+
 function runtimeOverviewRows(facts) {
   const rows = [];
   const health = facts.health;
@@ -620,6 +655,8 @@ function runtimeOverviewRows(facts) {
       ? `${header.account_id || "未知账户"} / ${header.venue_id || "未知 venue"}; as_of=${tsText(header.as_of)}; age=${runtimeSnapshotAgeText(header.as_of)}; event_seq=${header.event_seq ?? "未知"}`
       : "快照缺少账户或 venue 身份，状态未知"]);
   }
+
+  rows.push(["最近事件", runtimeEventDeliveryText(facts.eventDelivery)]);
 
   const reconciliation = facts.reconciliation;
   if (!reconciliation) {
@@ -4759,8 +4796,13 @@ async function refreshEvents() {
     state.events.push(event);
     noteMissing("eventRow", event, "HTTP /events");
   }
+  if (batch.length > 0) {
+    const latest = batch[batch.length - 1];
+    noteEventDelivery("HTTP /events 轮询", latest && latest.seq);
+  }
   if (state.events.length > 500) state.events = state.events.slice(-500);
   renderEvents();
+  renderRuntimeOverview();
 }
 
 function renderEvents(note) {
@@ -4856,26 +4898,31 @@ function markWs(text) {
 
 // WS 的数据帧外层是 `ProjectionEnvelope`（14 键）：序号在外层的 `event_seq`，
 // 事件体在 `data`。这与 HTTP `/events` 的裸 Event 是两条形状，取数不能混用。
-function acceptEnvelope(envelope, origin) {
+function acceptEnvelope(envelope, origin, deferRender = false) {
   if (!envelope || typeof envelope !== "object") {
     state.wsUnknownFrames.push(`${origin}:非对象`);
-    renderEvents();
-    return;
+    if (!deferRender) renderEvents();
+    return false;
   }
   noteMissing("envelope", envelope, `WS ${origin}`);
   const seq = asNumber(envelope.event_seq);
   const event = envelope.data;
   if (seq === null || !event || typeof event !== "object") {
     state.wsUnknownFrames.push(`${origin}:缺 event_seq 或 data`);
-    renderEvents();
-    return;
+    if (!deferRender) renderEvents();
+    return false;
   }
   state.wsFramesSeen += 1;
   state.events.push(event);
+  noteEventDelivery(`WebSocket ${origin}`, seq);
   noteMissing("eventRow", event, `WS ${origin}.data`);
   noteCursor(seq);
   if (state.events.length > 500) state.events = state.events.slice(-500);
-  renderEvents();
+  if (!deferRender) {
+    renderEvents();
+    renderRuntimeOverview();
+  }
+  return true;
 }
 
 function openSocket() {
@@ -4967,9 +5014,12 @@ function handleFrame(frame) {
     return;
   }
   if (type === "events") {
+    let accepted = false;
     for (const envelope of Array.isArray(frame.data) ? frame.data : []) {
-      acceptEnvelope(envelope, "events");
+      accepted = acceptEnvelope(envelope, "events", true) || accepted;
     }
+    renderEvents();
+    if (accepted) renderRuntimeOverview();
     return;
   }
   state.wsUnknownFrames.push(type);
@@ -5011,6 +5061,7 @@ function connect() {
   const pageOrigin = typeof location !== "undefined" && location.origin && location.origin !== "null" ? location.origin : "";
   state.viaBff = pageOrigin !== "" && base.replace(/\/+$/, "") === pageOrigin;
   state.wsFramesSeen = 0;
+  state.runtimeOverview.eventDelivery = null;
   state.wsUnknownFrames = [];
   state.shapeIssues = [];
   localStorage.setItem("qx.console.base", base);
@@ -5047,6 +5098,7 @@ function disconnect() {
   state.activitySelectionDirty = false;
   state.events = [];
   state.wsFramesSeen = 0;
+  state.runtimeOverview.eventDelivery = null;
   state.wsUnknownFrames = [];
   state.shapeIssues = [];
   state.cycleNon200 = 0;
@@ -5063,7 +5115,7 @@ function disconnect() {
   $("extended-research-query").disabled = true;
   $("extended-research-cancel").disabled = true;
   renderControl();
-  state.runtimeOverview = { health: null, ready: null, snapshot: null, reconciliation: null, deployments: null, refreshError: null };
+  state.runtimeOverview = { health: null, ready: null, snapshot: null, eventDelivery: null, reconciliation: null, deployments: null, refreshError: null };
   for (const id of ["health-rows", "runtime-overview-rows", "snapshot-rows", "account-activity-meta", "balances-rows", "readmodels-rows", "events-meta"]) {
     rows($(id), [["状态", "未连接"]]);
   }
