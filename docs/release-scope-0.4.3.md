@@ -10,15 +10,15 @@
 - **多交易所策略首跑：** Rust CLI 与 Python wheel 的 `quickstart --profile multi-venue` 一条命令完成离线双腿套利回测、组合报告和 EvidenceBundle 校验；Python 端复核运行结果身份、报告/证据文件边界与离线状态。组合摘要使用双腿合并权益曲线并保留来源明细。
 - **更快的集成：** Rust SDK README quickstart 纳入编译验收；Python 运行结果通过结构化合同传递，不再解析人类日志；Console 支持教学样例首跑和显式生成公开行情 Provider 配置。
 - **研究结果更易复核：** Tick/OrderBook 策略搜索可生成 HTML 报告；排名、权益曲线和时间戳从已验证的深度运行产物读取，报告保留排名依据，不会把不匹配的 CSV 列误当成时间戳。
-- **Console 运维总览：** 只读汇总服务健康、账户快照、持久化对账报告与策略 worker 阻塞原因；账户摘要显示快照 `as_of` 与浏览器时钟年龄；缺失或不完整事实显示为未知，分面刷新失败不会抹掉已经读取成功的面板。
+- **Console 运维总览：** 只读汇总服务健康、账户快照、最近收到的实时事件、持久化对账报告与策略 worker 阻塞原因；账户快照显示 `as_of` 年龄，事件摘要显示来源、序号与浏览器接收年龄；缺失或不完整事实显示为未知，分面刷新失败不会抹掉已经读取成功的面板。
 - **运行时能力与产品矩阵对齐：** CI 交叉检查 Binance Spot/CCXT adapter 实际使用的 scalar order gates 与产品能力目录；OCO 保持独立订单组范围。C++ 示例回退依赖固定版本和 SHA-256 的源码归档。
 - **更完整的只读行情研究：** CLI/Python 首跑覆盖 OKX、Bitget、Binance 永续及 Binance Spot 公共 K 线，并生成可复核回测报告；这些路径不读取私有凭据、不提交订单。
 - **回测与运行时修正：** 修复 VWAP 与 Keltner ATR 的计算边界；补充策略信号、输入身份与快照校验；改进订单恢复索引及 PostgreSQL EventLog 尾部读取；Bitget OCO 的双腿成交和子单身份缺失会保留人工对账状态并给出诊断。
 - **发布一致性：** tag 工作流固定来源提交，先逐文件比较 Release 草稿与即将上传的 wheel，再从 PyPI 官方文件地址回读三平台 wheel 核对字节；回读证据加入 Release 并刷新 SHA-256 清单。相同 tag 重跑只在 PyPI 已有三份完全一致文件时继续，缺文件或字节冲突都会阻止公开 Release。
 
-## 当前合并状态（2026-12-01）
+## 当前合并状态（2026-12-02）
 
-PR [#104](https://github.com/coeasy/qianxing/pull/104)、[#105](https://github.com/coeasy/qianxing/pull/105)、[#106](https://github.com/coeasy/qianxing/pull/106) 与文档同步 PR [#107](https://github.com/coeasy/qianxing/pull/107) 均已合并到 `main`；当前 main 提交为 `240916fe46f016dc4c294401ecbf1d374372f6ab`。PR #106 的 CI [run #46659672704](https://github.com/coeasy/qianxing/actions/runs/46659672704) 与 PR #107 的 CI [run #46676973215](https://github.com/coeasy/qianxing/actions/runs/46676973215) 均为 39/39 检查成功。凭据门控的 Binance testnet 步骤因缺少凭据而跳过。
+PR [#104](https://github.com/coeasy/qianxing/pull/104) 至 [#108](https://github.com/coeasy/qianxing/pull/108) 均已合并到 `main`；PR #108 合并提交与当前 main 均为 `4944026b795ff6deb32f03185b2645d37f9663b5`。PR #108 CI [run #46686502933](https://github.com/coeasy/qianxing/actions/runs/46686502933) 的 43/43 检查通过，OKX、Bitget、Binance Spot 公共行情验收 [run #46686503671](https://github.com/coeasy/qianxing/actions/runs/46686503671) 的 3/3 检查通过。Binance testnet 凭据型步骤因未配置凭据而跳过，不计作 testnet 通过。
 
 这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读、crates.io clean consumer 和授权 testnet 验收仍需在相应发行/凭据条件具备后完成。
 
