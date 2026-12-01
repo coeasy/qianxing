@@ -19,7 +19,7 @@ use qx_storage::{
     OutboxStore,
 };
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -154,10 +154,13 @@ impl ProcessEventConsumerHandler {
         }
         let started = Instant::now();
         loop {
-            if let Some(status) = child
-                .try_wait()
-                .map_err(|error| format!("读取事件 consumer handler 状态失败: {error}"))?
-            {
+            if let Some(status) = child.try_wait().map_err(|error| {
+                // `Child` does not kill its process when dropped. If polling fails,
+                // explicitly stop and reap the handler before returning so a broken
+                // worker cannot leave an untracked consumer process behind.
+                terminate_child(&mut child);
+                format!("读取事件 consumer handler 状态失败: {error}")
+            })? {
                 if status.success() {
                     return Ok(());
                 }
@@ -170,13 +173,19 @@ impl ProcessEventConsumerHandler {
                 ));
             }
             if started.elapsed() >= Duration::from_millis(self.timeout_ms) {
-                let _ = child.kill();
-                let _ = child.wait();
+                terminate_child(&mut child);
                 return Err(format!("事件 consumer handler 超时: {}ms", self.timeout_ms));
             }
             thread::sleep(Duration::from_millis(10));
         }
     }
+}
+
+fn terminate_child(child: &mut Child) {
+    // kill() can fail if the child exited between try_wait() and this call; wait()
+    // remains necessary in either case to collect its exit status.
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 pub fn run_outbox_relay<S>(
@@ -563,6 +572,44 @@ pub fn run_configured_dead_letter_replay(
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[cfg(unix)]
+    fn spawn_long_running_child() -> Child {
+        Command::new("sh")
+            .args(["-c", "exec sleep 30"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn test child")
+    }
+
+    #[cfg(windows)]
+    fn spawn_long_running_child() -> Child {
+        Command::new("powershell.exe")
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-Command",
+                "while ($true) { Start-Sleep -Seconds 1 }",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn test child")
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn terminate_child_kills_and_reaps_handler_process() {
+        let mut child = spawn_long_running_child();
+        terminate_child(&mut child);
+        assert!(
+            child.try_wait().expect("poll reaped child").is_some(),
+            "terminated handler must no longer be running"
+        );
+    }
 
     fn runtime_config() -> RuntimeConfig {
         RuntimeConfig::from_json(include_str!(
