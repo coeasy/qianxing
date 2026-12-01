@@ -264,7 +264,7 @@ qianxing run-strategy ./python/examples/strategy_file_sma.py ./python/examples/s
 qianxing run-strategy ./python/examples/strategy_file_nextstyle.py ./python/examples/strategy-file-nextstyle-backtest.example.json
 qianxing inspect-strategy ./python/examples/strategy_file_sma.py --out ./runs/file-sma-manifest.json
 qianxing search-strategy ./my_strategy.py ./run-experiment-spec.json --summary
-qianxing search-strategy ./python/examples/strategy_file_tick.py ./python/examples/strategy-file-tick-search.example.json --summary
+qianxing search-strategy ./python/examples/strategy_file_tick.py ./python/examples/strategy-file-tick-search.example.json --summary --html ./reports/tick-walk-forward.html
 qianxing search-strategy ./my_strategy.py ./run-experiment-spec.json --summary --html
 qianxing search-strategy ./my_strategy.py ./run-experiment-spec.json --html ./reports/research.html
 qianxing research ./my_strategy.py ./run-experiment-spec.json

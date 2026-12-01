@@ -23,5 +23,13 @@
   "parameter_space": [
     {"name": "fast_window", "values": [2, 3, 4]},
     {"name": "slow_window", "values": [8, 10, 12]}
-  ]
+  ],
+  "split_plan": {
+    "train_bars": 18,
+    "test_bars": 8,
+    "walk_forward": true,
+    "step_bars": 11,
+    "purge_bars": 2,
+    "embargo_bars": 3
+  }
 }

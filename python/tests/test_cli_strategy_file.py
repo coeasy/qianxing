@@ -466,6 +466,9 @@ class StrategyFileCliTest(unittest.TestCase):
             {dimension["name"] for dimension in spec["parameter_space"]},
             {"fast_window", "slow_window"},
         )
+        self.assertEqual(spec["split_plan"]["train_bars"], 18)
+        self.assertEqual(spec["split_plan"]["test_bars"], 8)
+        self.assertTrue(spec["split_plan"]["walk_forward"])
         self.assertLess(
             sum(len(dimension["values"]) for dimension in spec["parameter_space"]), 256
         )

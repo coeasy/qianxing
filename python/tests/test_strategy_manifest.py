@@ -385,17 +385,29 @@ def create_strategy(spec):
         search_path = self.root / "tick-search.json"
         search_path.write_text(json.dumps(search_spec), encoding="utf-8")
         search_output = io.StringIO()
-        with contextlib.redirect_stdout(search_output), contextlib.redirect_stderr(io.StringIO()):
+        search_stderr = io.StringIO()
+        html_path = self.root / "tick-walk-forward.html"
+        with contextlib.redirect_stdout(search_output), contextlib.redirect_stderr(search_stderr):
             search_code = cli.main(
-                ["search-strategy", str(strategy_path), str(search_path), "--summary"]
+                [
+                    "search-strategy",
+                    str(strategy_path),
+                    str(search_path),
+                    "--summary",
+                    "--html",
+                    str(html_path),
+                ]
             )
 
         self.assertEqual(search_code, 0)
         summary = json.loads(search_output.getvalue())
         self.assertEqual(summary["candidate_count"], 9)
         self.assertEqual(summary["succeeded_candidates"], 9)
-        self.assertEqual(summary["ranking_scope"], "full_input_in_sample")
+        self.assertEqual(summary["ranking_scope"], "first_training_fold")
+        self.assertEqual(len(summary["out_of_sample"]["fold_selections"]), 2)
+        self.assertNotIn("没有训练/样本外切分", search_stderr.getvalue())
         self.assertTrue(summary["top_candidates"])
+        self.assertTrue(html_path.is_file())
 
     def test_class_validator_runs_for_each_search_candidate_factory_call(self):
         self._write_class_strategy()
