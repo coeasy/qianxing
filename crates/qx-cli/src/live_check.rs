@@ -128,6 +128,7 @@ pub(crate) fn collect_live_check_report(path: &Path) -> Result<serde_json::Value
         );
     }
 
+    let mut tls_assets_ready = true;
     for (label, configured) in [
         (
             "api.tls.certificate_chain",
@@ -154,6 +155,7 @@ pub(crate) fn collect_live_check_report(path: &Path) -> Result<serde_json::Value
                         push_live_check(&mut checks, label, "pass", file_path.display().to_string())
                     }
                     Err(reason) => {
+                        tls_assets_ready = false;
                         let message = format!(
                             "{label} 不是当前进程可读的普通文件: {} ({reason})",
                             file_path.display()
@@ -164,9 +166,34 @@ pub(crate) fn collect_live_check_report(path: &Path) -> Result<serde_json::Value
                 }
             }
             None => {
+                tls_assets_ready = false;
                 let message = format!("{label} 未配置");
                 push_live_check(&mut checks, label, "fail", &message);
                 failures.push(message);
+            }
+        }
+    }
+    if tls_assets_ready {
+        if let Some(tls) = config.api.tls.as_ref() {
+            let certificate_chain = resolve_runtime_relative_path(path, &tls.certificate_chain);
+            let private_key = resolve_runtime_relative_path(path, &tls.private_key);
+            let client_ca = resolve_runtime_relative_path(path, &tls.client_ca);
+            match qx_api::load_mtls_server_config_from_pem(
+                &certificate_chain,
+                &private_key,
+                &client_ca,
+            ) {
+                Ok(_) => push_live_check(
+                    &mut checks,
+                    "api.tls.configuration",
+                    "pass",
+                    "mTLS PEM 可解析，证书与私钥可用于构造服务配置",
+                ),
+                Err(reason) => {
+                    let message = format!("api.tls.configuration 不可用: {reason}");
+                    push_live_check(&mut checks, "api.tls.configuration", "fail", &message);
+                    failures.push(message);
+                }
             }
         }
     }
@@ -338,6 +365,7 @@ pub(crate) fn collect_live_check_report(path: &Path) -> Result<serde_json::Value
                     | "api.tls.certificate_chain"
                     | "api.tls.private_key"
                     | "api.tls.client_ca"
+                    | "api.tls.configuration"
             ) || name.starts_with("worker[")
         })
         .collect::<Vec<_>>();

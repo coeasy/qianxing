@@ -209,14 +209,20 @@ fn live_check_rejects_directories_for_tls_assets_and_market_specs() {
     let private_key = assets.join("key.pem");
     let client_ca = assets.join("ca.pem");
     let instrument_spec = assets.join("instrument.json");
-    for file in [
-        &certificate_chain,
-        &private_key,
-        &client_ca,
-        &instrument_spec,
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("contract-tests")
+        .join("tests")
+        .join("fixtures")
+        .join("mtls");
+    for (source, target) in [
+        (fixtures.join("server.pem"), certificate_chain.clone()),
+        (fixtures.join("server-key.pem"), private_key.clone()),
+        (fixtures.join("ca.pem"), client_ca.clone()),
     ] {
-        std::fs::write(file, "readable fixture\n").unwrap();
+        std::fs::copy(source, target).unwrap();
     }
+    std::fs::write(&instrument_spec, "readable fixture\n").unwrap();
     let directory = root.join("is-a-directory");
     std::fs::create_dir_all(&directory).unwrap();
     let template = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -258,6 +264,23 @@ fn live_check_rejects_directories_for_tls_assets_and_market_specs() {
             .unwrap_or_else(|| panic!("missing {name} check: {readable_checks:#?}"));
         assert_eq!(check["status"], "pass", "regular file should pass: {name}");
     }
+    let tls_configuration = readable_checks
+        .iter()
+        .find(|check| check["name"] == "api.tls.configuration")
+        .expect("mTLS configuration check is present");
+    assert_eq!(tls_configuration["status"], "pass");
+
+    std::fs::write(&private_key, "not a PEM private key\n").unwrap();
+    std::fs::write(&runtime_path, serde_json::to_vec(&config).unwrap()).unwrap();
+    let invalid_tls_report = collect_live_check_report(&runtime_path).unwrap();
+    let invalid_tls_check = invalid_tls_report["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["name"] == "api.tls.configuration")
+        .expect("mTLS configuration check is present");
+    assert_eq!(invalid_tls_check["status"], "fail");
+    assert_eq!(invalid_tls_report["ok"], false);
 
     let tls = config.api.tls.as_mut().unwrap();
     tls.certificate_chain = directory.to_string_lossy().into_owned();
