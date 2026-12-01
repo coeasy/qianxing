@@ -2,8 +2,9 @@ mod common;
 
 use common::{depth_spec as spec, perpetual_market_spec, scratch};
 use qx_app::{
-    run_depth_backtest, verify_depth_run, AppErrorCategory, BuiltinStrategySpec, CallerCapability,
-    DepthBacktestSpec, PortfolioBacktestConfig, PortfolioStrategySpec, RunContext, RunStatus,
+    read_depth_run_report_v1, run_depth_backtest, verify_depth_run, AppErrorCategory,
+    BuiltinStrategySpec, CallerCapability, DepthBacktestSpec, PortfolioBacktestConfig,
+    PortfolioStrategySpec, RunContext, RunStatus,
 };
 use qx_core::{MarginMode, OrderPolicy, PositionMode, PositionSide};
 use qx_strategy::BuiltinStrategyKind;
@@ -49,6 +50,27 @@ fn l1_tick_use_case_runs_the_rust_engine_and_publishes_verifiable_artifacts() {
     assert_eq!(summary["account_id"], "acct.depth-test");
     let verified = verify_depth_run(&first, &context).expect("verify L1 artifacts");
     assert!(verified.verified, "{:?}", verified.mismatches);
+    let report = read_depth_run_report_v1(&first, &context).expect("read verified L1 report");
+    let first_saved_timestamp = equity_csv
+        .lines()
+        .nth(1)
+        .and_then(|row| row.split(',').nth(1))
+        .expect("first equity timestamp");
+    let last_saved_timestamp = equity_csv
+        .lines()
+        .last()
+        .and_then(|row| row.split(',').nth(1))
+        .expect("last equity timestamp");
+    assert_eq!(
+        report.equity.rows.first().and_then(|row| row["ts"].as_str()),
+        Some(first_saved_timestamp),
+        "report timestamps must use the ts column rather than the leading row index"
+    );
+    assert_eq!(
+        report.equity.rows.last().and_then(|row| row["ts"].as_str()),
+        Some(last_saved_timestamp),
+        "the final report timestamp must match the saved equity curve"
+    );
     std::fs::write(&first.artifacts.summary, "{}").expect("tamper summary");
     let tampered = verify_depth_run(&first, &context).expect("tampered artifact is a verdict");
     assert!(!tampered.verified);
