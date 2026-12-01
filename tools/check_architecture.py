@@ -715,7 +715,11 @@ def wheel_builder_check() -> None:
         pip = text.find("-m pip --version")
         maturin = text.find("-m maturin --version")
         build = text.find("-m maturin build --release --locked")
-        maturin_config_dir = text.find("target/maturin")
+        maturin_config_dir = (
+            text.find('Join-Path $CargoTargetDirectory "maturin"')
+            if path == ps1
+            else text.find('${cargo_target_directory}/maturin')
+        )
         check(
             0 <= pip < maturin < build,
             f"{path.name} 先检查 pip 与 maturin，再进入锁定的 wheel 构建",
@@ -735,6 +739,16 @@ def wheel_builder_check() -> None:
             f"qianxing/_bin 位置 {staged}，maturin build 位置 {build}：装载晚于打包或缺失时 wheel 没有报告渲染器",
         )
         if path == ps1:
+            target_dir_setup = text.find(
+                "$CargoTargetDirectory = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR))"
+            )
+            target_dir_export = text.find("$env:CARGO_TARGET_DIR = $CargoTargetDirectory")
+            renderer_target = text.find('Join-Path $CargoTargetDirectory "release/qx-cli.exe"')
+            check(
+                0 <= target_dir_setup < target_dir_export < renderer_target,
+                "Windows wheel 构建器解析 CARGO_TARGET_DIR，并从同一目标目录装入 qx-cli",
+                f"target setup/export/renderer positions: {target_dir_setup}/{target_dir_export}/{renderer_target}",
+            )
             output_path = text.find("$OutputPath = if ([System.IO.Path]::IsPathRooted($OutputDirectory))")
             output_create = text.find("-Path $OutputPath")
             output_use = text.find("--out $OutputPath")
@@ -742,6 +756,17 @@ def wheel_builder_check() -> None:
                 0 <= output_path < output_create < output_use,
                 "Windows wheel 构建器同时解析绝对与相对输出目录，并将同一路径用于创建和 maturin 输出",
                 f"OutputPath/root/create/use positions: {output_path}/{output_create}/{output_use}",
+            )
+        else:
+            target_dir_setup = text.find(
+                'cargo_target_directory="${CARGO_TARGET_DIR:-${repository_root}/target}"'
+            )
+            target_dir_export = text.find('export CARGO_TARGET_DIR="${cargo_target_directory}"')
+            renderer_target = text.find('"${cargo_target_directory}/release/qx-cli"')
+            check(
+                0 <= target_dir_setup < target_dir_export < renderer_target,
+                "POSIX wheel 构建器解析 CARGO_TARGET_DIR，并从同一目标目录装入 qx-cli",
+                f"target setup/export/renderer positions: {target_dir_setup}/{target_dir_export}/{renderer_target}",
             )
         check(
             0 <= maturin_config_dir < build,

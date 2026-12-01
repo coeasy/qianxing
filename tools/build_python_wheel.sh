@@ -5,6 +5,11 @@ python_bin="${PYTHON:-python3}"
 output_directory="${OUTPUT_DIRECTORY:-dist}"
 repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 python_project="${repository_root}/python"
+cargo_target_directory="${CARGO_TARGET_DIR:-${repository_root}/target}"
+if [[ "${cargo_target_directory}" != /* ]]; then
+    cargo_target_directory="${repository_root}/${cargo_target_directory}"
+fi
+export CARGO_TARGET_DIR="${cargo_target_directory}"
 if [[ "${output_directory}" == /* ]]; then
     wheel_output_directory="${output_directory}"
 else
@@ -30,11 +35,14 @@ fi
 
 # The wheel carries the platform report renderer so a clean venv can run `project report`
 # without a second install (docs plan D3 option A).
-cargo build --release --locked -p qx-cli
+(
+    cd "${repository_root}"
+    cargo build --release --locked -p qx-cli
+)
 mkdir -p "${python_project}/qianxing/_bin"
-cp "${repository_root}/target/release/qx-cli" "${python_project}/qianxing/_bin/qx-cli"
+cp "${cargo_target_directory}/release/qx-cli" "${python_project}/qianxing/_bin/qx-cli"
 
 mkdir -p "${wheel_output_directory}"
-mkdir -p "${repository_root}/target/maturin"
+mkdir -p "${cargo_target_directory}/maturin"
 (cd "${python_project}" && "${python_bin}" -m maturin build --release --locked \
     --out "${wheel_output_directory}")

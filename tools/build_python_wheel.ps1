@@ -16,6 +16,15 @@ param(
 $ErrorActionPreference = "Stop"
 $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot ".."))
 $PythonProject = Join-Path $RepositoryRoot "python"
+$CargoTargetDirectory = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) {
+    Join-Path $RepositoryRoot "target"
+} elseif ([System.IO.Path]::IsPathRooted($env:CARGO_TARGET_DIR)) {
+    $env:CARGO_TARGET_DIR
+} else {
+    Join-Path $RepositoryRoot $env:CARGO_TARGET_DIR
+}
+$CargoTargetDirectory = [System.IO.Path]::GetFullPath($CargoTargetDirectory)
+$env:CARGO_TARGET_DIR = $CargoTargetDirectory
 $PythonCommand = if (Test-Path -LiteralPath $Python -PathType Leaf) { (Resolve-Path -LiteralPath $Python).Path } else { $Python }
 $OutputPath = if ([System.IO.Path]::IsPathRooted($OutputDirectory)) {
     $OutputDirectory
@@ -47,16 +56,21 @@ if ($LASTEXITCODE -ne 0) {
 
 # The wheel carries the platform report renderer so a clean venv can run `project report`
 # without a second install (docs plan D3 option A).
-& cargo build --release --locked -p qx-cli
+Push-Location $RepositoryRoot
+try {
+    & cargo build --release --locked -p qx-cli
+} finally {
+    Pop-Location
+}
 if ($LASTEXITCODE -ne 0) {
     throw "cargo build -p qx-cli failed with exit code $LASTEXITCODE, so the wheel would ship without a report renderer"
 }
 $RendererDirectory = Join-Path $PythonProject "qianxing/_bin"
 New-Item -ItemType Directory -Path $RendererDirectory -Force | Out-Null
-Copy-Item -Path (Join-Path $RepositoryRoot "target/release/qx-cli.exe") -Destination (Join-Path $RendererDirectory "qx-cli.exe") -Force
+Copy-Item -Path (Join-Path $CargoTargetDirectory "release/qx-cli.exe") -Destination (Join-Path $RendererDirectory "qx-cli.exe") -Force
 
 New-Item -ItemType Directory -Path $OutputPath -Force | Out-Null
-New-Item -ItemType Directory -Path (Join-Path $RepositoryRoot "target/maturin") -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $CargoTargetDirectory "maturin") -Force | Out-Null
 Push-Location $PythonProject
 try {
     & $PythonCommand -m maturin build --release --locked --out $OutputPath
