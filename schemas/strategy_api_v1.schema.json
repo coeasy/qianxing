@@ -27,7 +27,10 @@
       "pattern": "^-?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$",
       "description": "Signed exact target position up to 18 decimal places. When set, target_qty must be zero and intents must be empty."
     },
-    "confidence": {"$ref": "#/$defs/raw_signed"},
+    "confidence": {
+      "$ref": "#/$defs/raw_signed",
+      "description": "Opaque strategy-defined diagnostic raw integer. Its unit and scale are strategy-specific, are not comparable across strategies, and do not affect sizing, priority, or order authorization."
+    },
     "priority": {"type": "integer", "minimum": -2147483648, "maximum": 2147483647},
     "expires_at": {"type": "integer", "minimum": 0},
     "intents": {

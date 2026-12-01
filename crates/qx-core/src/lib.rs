@@ -92,7 +92,7 @@ pub use self::sourcing::{
     EventLog, Fnv1a, ReplayFacts, ReplayVerifier, RunManifest, StreamingReplayResult,
     StreamingReplayVerifier, MAX_REJECTION_DETAIL_SNAPSHOTS,
 };
-pub use self::target::TargetPosition;
+pub use self::target::{SignalContribution, TargetPosition};
 pub use self::trading::{
     resolve_settlement_currency, ExactTradingRules, MarginMode, MarginState, OrderPolicy,
     PositionMode, PositionSide, TradingInstrumentSpec, TradingProduct,

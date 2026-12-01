@@ -35,6 +35,7 @@ fn rebalance_plan_emits_the_shared_typed_target() {
             instrument: instrument.clone(),
             target_qty: 110,
             source_signals: vec![7],
+            source_signal_details: Vec::new(),
         }],
         &PortfolioConstraint {
             max_turnover_bps: 10_000,
