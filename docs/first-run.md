@@ -204,6 +204,21 @@ qianxing quickstart ./demo-formats --format html,xlsx,json --report-output repor
 
 Python sample quickstart 会额外生成并离线核验 `run_evidence.bundle_path` 指向的 EvidenceBundle；校验输入身份和已登记文件摘要，不自动重跑策略。分步项目报告可用 `qianxing project report ./demo RUN_ID --evidence` 生成并核验同类证据。
 
+#### 多交易所策略样例（离线）
+
+Python wheel 可用同一条 quickstart 命令体验双腿策略、组合报告和 EvidenceBundle：
+
+```bash
+qianxing quickstart ./multi-venue-demo --profile multi-venue
+```
+
+此入口由 wheel 内匹配版本的 `qx-cli` 执行 `cross_venue_arbitrage`；它使用项目内对齐的两份 BarFrame 和冻结规格，
+生成组合 HTML/SVG 报告，并验证输入身份、摘要和证据包。返回 JSON 会把来源标记为 `bundled_multi_venue_sample`，
+并明确 `network_accessed=false`、`credentials_loaded=false`、`orders_submitted=false`。这条首跑不访问交易所、
+不需要 `qianxing[ccxt]`，也不代表真实跨交易所行情或收益。该 profile 固定使用双腿模板，因此不接受 `--strategy`、
+CCXT 行情选项、样例行数或自定义报告路径；报告格式当前只支持 HTML。此 Python 入口和 Rust CLI 变更属于 v0.4.3
+候选；已发布的 `qianxing==0.4.2` wheel 不含该能力。
+
 #### 本地 Paper 生命周期（当前源码 / 后续版本）
 
 `--profile paper` 一键首跑尚未包含在 PyPI `qianxing==0.4.2` 中。使用当前源码构建并安装 wheel 后，Python 入口复用 wheel 内匹配版本的 Rust CLI：

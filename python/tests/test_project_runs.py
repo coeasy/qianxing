@@ -933,6 +933,128 @@ class ProjectRunTests(unittest.TestCase):
         self.assertFalse(document["data"]["credentials_loaded"])
         self.assertFalse(document["data"]["live_orders_submitted"])
 
+    def test_multi_venue_quickstart_delegates_and_verifies_composition_evidence(self):
+        output = io.StringIO()
+        renderer = {"path": "qx-cli", "origin": "bundled", "status": "ready"}
+        project = self.root / "multi venue"
+        report_file = project / "data" / "multi-report.html"
+        report_file.parent.mkdir(parents=True, exist_ok=True)
+        report_file.write_text("<html>verified multi-venue report</html>", encoding="utf-8")
+        runtime_file = project / "qianxing.runtime.json"
+        runtime_file.write_text("{}", encoding="utf-8")
+        summary_file = project / "data" / "multi-summary.json"
+        summary_file.write_text("{}", encoding="utf-8")
+        evidence_file = project / "data" / "multi.evidence.json"
+        evidence_file.write_text("{}", encoding="utf-8")
+        quickstart_result = {
+            "schema_version": 1,
+            "operation": "quickstart-result",
+            "status": "succeeded",
+            "profile": "multi-venue",
+            "project_root": str(project),
+            "runtime_config_path": str(runtime_file),
+            "summary_path": str(summary_file),
+            "report_html_path": str(report_file),
+            "evidence_bundle_path": str(evidence_file),
+            "verification": {
+                "integrity_verified": True,
+                "input_identity_recomputed": True,
+                "result_recomputed": False,
+            },
+            "run": {"run_id": "multi-composition:test-run", "result_hash": "multi123"},
+        }
+        process = types.SimpleNamespace(
+            returncode=0,
+            stdout=(
+                "[Status] network_accessed=false orders_sent=false\n"
+                "[QuickstartResult] " + json.dumps(quickstart_result) + "\n"
+            ),
+            stderr="",
+        )
+
+        with patch("qianxing.report_renderer.require_report_renderer", return_value=renderer), \
+             patch("subprocess.run", return_value=process) as invoke, \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(
+                cli.main(["quickstart", str(project), "--profile", "multi-venue", "--force"]),
+                0,
+            )
+
+        command = invoke.call_args.args[0]
+        self.assertEqual(command[:2], ["qx-cli", "quickstart"])
+        self.assertEqual(command[command.index("--profile") + 1], "multi-venue")
+        self.assertIn("--html", command)
+        self.assertIn("--json-result", command)
+        self.assertEqual(command[-1], "--force")
+        self.assertEqual(invoke.call_args.kwargs["env"]["QX_PYTHON"], sys.executable)
+        document = json.loads(output.getvalue())
+        self.assertEqual(document["profile"], "multi-venue")
+        self.assertTrue(document["data"]["is_sample"])
+        self.assertFalse(document["data"]["network_accessed"])
+        self.assertFalse(document["data"]["credentials_loaded"])
+        self.assertFalse(document["data"]["orders_submitted"])
+        self.assertEqual(Path(document["report_html_path"]).resolve(), report_file.resolve())
+        self.assertEqual(Path(document["runtime_config_path"]).resolve(), runtime_file.resolve())
+        self.assertEqual(Path(document["run_evidence"]["bundle_path"]).resolve(), evidence_file.resolve())
+        self.assertTrue(document["run_evidence"]["integrity_verified"])
+        self.assertTrue(document["run_evidence"]["input_identity_recomputed"])
+        self.assertEqual(document["run_evidence"]["run_id"], "multi-composition:test-run")
+
+    def test_multi_venue_quickstart_rejects_strategy_before_renderer_or_project_write(self):
+        with patch("qianxing.report_renderer.require_report_renderer") as renderer, \
+             patch("subprocess.run") as invoke, \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                cli.main([
+                    "quickstart", str(self.root / "multi"), "--profile", "multi-venue",
+                    "--strategy", "macd",
+                ]),
+                2,
+            )
+        renderer.assert_not_called()
+        invoke.assert_not_called()
+        self.assertFalse((self.root / "multi").exists())
+        self.assertIn("固定的离线双腿套利样例", self.output.getvalue())
+
+    def test_multi_venue_quickstart_rejects_unsupported_formats_before_renderer(self):
+        with patch("qianxing.report_renderer.require_report_renderer") as renderer, \
+             patch("subprocess.run") as invoke, \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                cli.main([
+                    "quickstart", str(self.root / "multi"), "--profile", "multi-venue",
+                    "--format", "html,xlsx,json",
+                ]),
+                2,
+            )
+        renderer.assert_not_called()
+        invoke.assert_not_called()
+        self.assertFalse((self.root / "multi").exists())
+        self.assertIn("请使用 --format html", self.output.getvalue())
+
+    def test_multi_venue_quickstart_does_not_claim_success_without_offline_marker(self):
+        project = self.root / "multi"
+        result = {
+            "schema_version": 1,
+            "operation": "quickstart-result",
+            "status": "succeeded",
+            "profile": "multi-venue",
+            "project_root": str(project),
+        }
+        process = types.SimpleNamespace(
+            returncode=0,
+            stdout="[QuickstartResult] " + json.dumps(result) + "\n",
+            stderr="",
+        )
+        with patch("qianxing.report_renderer.require_report_renderer", return_value={"path": "qx-cli"}), \
+             patch("subprocess.run", return_value=process), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(
+                cli.main(["quickstart", str(project), "--profile", "multi-venue"]),
+                2,
+            )
+        self.assertIn("did not prove that the sample run stayed offline", self.output.getvalue())
+
     def test_paper_quickstart_rejects_force_before_resolving_renderer(self):
         with patch("qianxing.report_renderer.require_report_renderer") as renderer, \
              patch("subprocess.run") as invoke, \
