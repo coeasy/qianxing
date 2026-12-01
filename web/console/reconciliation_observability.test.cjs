@@ -49,7 +49,11 @@ async function renderReadModels(reports) {
       }
       return { ok: true, status: 200, body: [] };
     },
-    state: { lastCommand: null },
+    state: {
+      lastCommand: null,
+      runtimeOverview: { reconciliation: null, deployments: null },
+    },
+    renderRuntimeOverview() {},
     URLSearchParams,
     advancePhases() {},
     renderControl() {},
