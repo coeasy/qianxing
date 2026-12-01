@@ -13,9 +13,10 @@
 use std::path::{Path, PathBuf};
 
 use crate::{
-    cli_args, resolve_backtest_summary_path, run_ccxt_builtin_backtest, run_doctor,
-    run_init_with_ccxt_market_selection, run_init_with_profile, run_report_with_output, run_status,
-    run_unified_backtest, write_ccxt_quickstart_project_manifest, CcxtBuiltinBacktestInput,
+    cli_args, read_runtime_config, resolve_backtest_summary_path, run_ccxt_builtin_backtest,
+    run_doctor, run_init_with_ccxt_market_selection, run_init_with_profile,
+    run_multi_builtin_backtest, run_report_with_output, run_status, run_unified_backtest,
+    write_ccxt_quickstart_project_manifest, CcxtBuiltinBacktestInput,
 };
 
 /// 不带参数时的项目目录名。默认值不取 `.`：那会把整份产物摊进使用者的当前目录，
@@ -29,6 +30,8 @@ const QUICKSTART_STRATEGY: &str = "macd";
 const CCXT_QUICKSTART_DEFAULT_QUANTITY: i64 = 1;
 /// Size the default CCXT quickstart at 1% of its 100,000 USDT research account.
 const CCXT_QUICKSTART_DEFAULT_TARGET_NOTIONAL_RAW: i128 = 1_000 * qx_core::SCALE;
+/// Match the one-unit quantity in the generated `init --profile multi-venue` command.
+const MULTI_VENUE_QUICKSTART_QUANTITY: i64 = 1_000_000_000;
 /// 项目内运行时配置的文件名，同样取自 README 那六条的写法。
 const RUNTIME_FILE_NAME: &str = "qianxing.runtime.json";
 /// 收尾计数最多打开多少个目录。正常项目是一层 data 目录，个位数够用；这一格是符号链接环
@@ -112,7 +115,7 @@ pub(crate) fn project_file_count(dir: &Path, budget: usize) -> (usize, bool) {
     (files, false)
 }
 
-/// `qx-cli quickstart [目录] [--profile builtin|ashare|ccxt|paper] [--strategy KIND] [--html] [--force]` 的实现体。
+/// `qx-cli quickstart [目录] [--profile builtin|ashare|ccxt|paper|multi-venue] [--strategy KIND] [--html] [--force]` 的实现体。
 /// 失败自行以 2 退出，成功印收尾指引后返回。
 pub(crate) fn run(
     project: Option<PathBuf>,
@@ -209,6 +212,13 @@ pub(crate) fn run(
             run_paper_quickstart(&absolute, &runtime, &runtime_text, &root_text, json_result);
             return;
         }
+        cli_args::QuickstartProfile::MultiVenue => {
+            if strategy.is_some() {
+                eprintln!("[止步] multi-venue profile 固定使用模板策略 cross_venue_arbitrage；移除 --strategy 后重试");
+                std::process::exit(2);
+            }
+            (Some("cross_venue_arbitrage"), Some("multi-venue"), None)
+        }
     };
     let ccxt_preflight = if profile == cli_args::QuickstartProfile::Ccxt {
         let range = match quickstart_ccxt_window(days, &timeframe, as_of_ms) {
@@ -303,7 +313,9 @@ pub(crate) fn run(
         println!("[数据说明] 本次使用项目内置的示例 BarFrame，仅用于演示本机回测流程；它不是交易所真实历史行情，也不会作为真实 Paper/实盘成交的证据，收益结果不代表真实市场表现。");
     }
     let mut init_arguments = vec!["init", runtime_text.as_str()];
-    if let Some(strategy) = strategy_name {
+    if let Some(strategy) =
+        strategy_name.filter(|_| profile != cli_args::QuickstartProfile::MultiVenue)
+    {
         init_arguments.extend(["--strategy", strategy]);
     }
     if let Some(profile) = init_profile {
@@ -315,7 +327,12 @@ pub(crate) fn run(
     let init_outcome = if let Some((_, exchange_id)) = ccxt_preflight.as_ref() {
         run_init_with_ccxt_market_selection(&runtime, force, exchange_id, &instrument, market_type)
     } else {
-        run_init_with_profile(&runtime, force, strategy_name, init_profile, false)
+        let init_strategy = if profile == cli_args::QuickstartProfile::MultiVenue {
+            None
+        } else {
+            strategy_name
+        };
+        run_init_with_profile(&runtime, force, init_strategy, init_profile, false)
     };
     require(
         "建项目",
@@ -400,6 +417,55 @@ pub(crate) fn run(
             &retry,
             backtest_outcome,
         );
+    } else if profile == cli_args::QuickstartProfile::MultiVenue {
+        let multi_paths = read_runtime_config(&runtime).and_then(|config| {
+            crate::init_guidance::multi_builtin_backtest_paths(&absolute, &config).ok_or_else(
+                || {
+                    "multi-venue profile 未能定位项目内两腿 BarFrame、共享市场规格或安全产物目录"
+                        .to_string()
+                },
+            )
+        });
+        let (backtest_command, backtest_outcome) = match multi_paths {
+            Ok(paths) => {
+                let backtest_command = format!(
+                    "{} backtest multi-builtin {} {} {} {} {} --quantity {} --root {} --config {}",
+                    cli_args::PROGRAM_NAME,
+                    paths.strategy,
+                    crate::init_guidance::command_path(&paths.primary_frame),
+                    crate::init_guidance::command_path(&paths.reference_frame),
+                    crate::init_guidance::command_path(&paths.primary_spec),
+                    crate::init_guidance::command_path(&paths.reference_spec),
+                    MULTI_VENUE_QUICKSTART_QUANTITY,
+                    crate::init_guidance::command_path(&paths.artifact_root),
+                    crate::init_guidance::command_path(&runtime),
+                );
+                let result = run_multi_builtin_backtest(
+                    &paths.strategy,
+                    &paths.primary_frame,
+                    &paths.reference_frame,
+                    Some(&paths.primary_spec),
+                    Some(&paths.reference_spec),
+                    None,
+                    None,
+                    MULTI_VENUE_QUICKSTART_QUANTITY,
+                    0,
+                    Some(&paths.artifact_root),
+                    Some(&runtime),
+                );
+                (backtest_command, result)
+            }
+            Err(error) => {
+                require(
+                    "定位双腿回测输入",
+                    &command_line(&["backtest", &runtime_text]),
+                    &retry,
+                    Err(error),
+                );
+                unreachable!("require exits when a required quickstart step fails")
+            }
+        };
+        require("跑一轮回测", &backtest_command, &retry, backtest_outcome);
     } else {
         require(
             "跑一轮回测",
@@ -481,6 +547,7 @@ pub(crate) fn run(
         cli_args::QuickstartProfile::Ashare => "ccxt",
         cli_args::QuickstartProfile::Ccxt => "crypto-sandbox-acceptance",
         cli_args::QuickstartProfile::Paper => "paper",
+        cli_args::QuickstartProfile::MultiVenue => "ccxt",
     };
     for step in [
         command_line(&["report", &runtime_text, "--json"]),

@@ -88,7 +88,7 @@ qx-cli strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 已在仓库内开发时可用 `cargo install --path crates/qx-cli --locked`；该方式需要完整源码和 Rust 工具链。Release 二进制没有
 仓库相对路径依赖，可从任意工作目录运行。
 
-`builtin`、`ashare` 与 `ccxt` 回测 quickstart 内部执行六步：`init → doctor → backtest → report --evidence → evidence verify-run → status`；
+`builtin`、`ashare`、`ccxt` 与 `multi-venue` 回测 quickstart 内部执行六步：`init → doctor → backtest → report --evidence → evidence verify-run → status`；
 它只写项目目录，产物落项目内 `data/`。EvidenceBundle 校验报告引用的产物摘要、RunManifest 身份和输入数据指纹；默认不重跑策略，因此公共 CCXT 首跑不会为了验包再下载一遍行情。
 `--profile paper` 则单独执行四步：`init --profile paper → doctor → Scheduler/Strategy/Paper Execution/Ledger → status`，不把 Paper 订单与历史回测报告混在同一项目链里。
 任一步失败就停下，只回显**那一步**的命令原文，以退出码 2 结束：
@@ -96,14 +96,18 @@ qx-cli strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 内置策略的 Bar 回测会在运行前复用 qx-app 只读预检，显示标的、数据根数和内容指纹；预检阻断时会列出失败项，
 不会开始执行该轮策略。实际回测仍会重新读取数据并做自己的完整校验。自定义策略的 warmup 由策略运行时契约检查。
 
-`--profile` 支持 `builtin`（默认）、`ashare`、`ccxt` 与 `paper`。A 股首跑使用仓库附带的 6 根样例 Bar 和冻结规格，
+`--profile` 支持 `builtin`（默认）、`ashare`、`ccxt`、`paper` 与 `multi-venue`。A 股首跑使用仓库附带的 6 根样例 Bar 和冻结规格，
 完成一笔本地回测；不会连接外部行情源或发送订单。`ccxt` 首跑默认从 OKX 获取最近 30 天 BTC/USDT 永续 1h 公共 K 线，
 使用市场公开默认费率并冻结成本文件，生成可复核的回测报告；它不读取密钥、不启用执行 worker，也不提交订单。
 支持 `okx`、`binance` 和 `bitget` 公共行情；默认 `--market-type swap`，指定 `--exchange` 后会自动选择该交易所的 BTC/USDT 永续标的。`--market-type spot` 当前仅支持 Binance，并默认选择 BTC/USDT 现货；需要其他标的时传 `--instrument`。`--days`、`--timeframe` 可调整窗口，上限为 365 天且最多获取 100000 根 Bar。
 策略默认 `ema_cross`，也可用 `--strategy` 选择单标的内置策略；用 `qx-cli builtin-strategies` 查看完整清单。
 此真实行情 quickstart 需要安装 `qianxing[ccxt]` 对应的 CCXT 依赖并可访问所选交易所的公共行情 API。单独的 CCXT sandbox/实盘下单仍需凭据、权限和逐交易所外部验收。
 若只安装了 Rust CLI，可在同一 Python 环境补装行情 worker：`python -m pip install "qianxing[ccxt]"`；运行时用 `QX_PYTHON` 指向该环境的解释器。
-双腿套利策略需要两份行情，quickstart 会拒绝它们并提示使用 `multi-builtin` 入口。
+`multi-venue` 首跑默认使用 `cross_venue_arbitrage`，对齐两腿样例 BarFrame 后生成组合权益曲线、成交与归因产物，再由 `report` 输出组合 HTML/SVG 并核验 EvidenceBundle。双腿策略也可通过 `init --profile multi-venue` 后照抄 README 中的 `backtest multi-builtin` 命令运行。两种路径均使用仓库内离线样例，不访问交易所或发送订单；回测报告仅代表样例输入，不代表真实市场收益。
+
+```bash
+qx-cli quickstart ./multi-venue-demo --profile multi-venue --html --json-result
+```
 
 Paper 有独立的首跑入口（当前源码 / 后续版本）：
 

@@ -22,6 +22,7 @@ pub(crate) enum QuickstartProfile {
     Ashare,
     Ccxt,
     Paper,
+    MultiVenue,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
@@ -46,6 +47,7 @@ impl QuickstartProfile {
             Self::Ashare => "ashare",
             Self::Ccxt => "ccxt",
             Self::Paper => "paper",
+            Self::MultiVenue => "multi-venue",
         }
     }
 }
