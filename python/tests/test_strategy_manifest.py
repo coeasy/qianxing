@@ -399,7 +399,11 @@ def create_strategy(spec):
                 ]
             )
 
-        self.assertEqual(search_code, 0)
+        self.assertEqual(
+            search_code,
+            0,
+            f"search-strategy failed\nstdout:\n{search_output.getvalue()}\nstderr:\n{search_stderr.getvalue()}",
+        )
         summary = json.loads(search_output.getvalue())
         self.assertEqual(summary["candidate_count"], 9)
         self.assertEqual(summary["succeeded_candidates"], 9)
