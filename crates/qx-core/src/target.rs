@@ -66,8 +66,9 @@ mod tests {
 
     #[test]
     fn legacy_target_payload_without_signal_details_remains_readable() {
+        let instrument = InstrumentId::parse("600000.XSHG").unwrap();
         let legacy = serde_json::json!({
-            "instrument": "600000.XSHG",
+            "instrument": instrument,
             "target_qty": 100,
             "source_signals": [7]
         });
