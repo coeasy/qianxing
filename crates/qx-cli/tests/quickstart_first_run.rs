@@ -203,8 +203,12 @@ fn one_command_lands_the_same_chain_as_the_command_by_command_chain() {
     assert_eq!(result["schema_version"], 1);
     assert_eq!(result["operation"], "quickstart-result");
     assert_eq!(result["profile"], "builtin");
-    assert_eq!(result["verification"]["integrity_verified"], true);
-    assert_eq!(result["verification"]["input_identity_recomputed"], true);
+    assert!(result["verification"]["integrity_verified"]
+        .as_bool()
+        .unwrap_or(false));
+    assert!(result["verification"]["input_identity_recomputed"]
+        .as_bool()
+        .unwrap_or(false));
     assert_eq!(result["verification"]["result_recomputed"], false);
     let evidence = <qx_spec::EvidenceBundle as qx_spec::FoundationDocument>::from_json(
         &std::fs::read_to_string(&evidence_path).expect("证据包必须可读"),
@@ -292,6 +296,109 @@ fn one_command_lands_the_same_chain_as_the_command_by_command_chain() {
         "quickstart 的结果指纹与同一输入的逐条敲不等"
     );
     let _ = std::fs::remove_dir_all(base);
+}
+
+#[test]
+fn multi_venue_quickstart_runs_the_composition_report_and_evidence_chain_offline() {
+    let base = temp_base("multi venue chain");
+    let project = base.join("project with spaces");
+    let (code, stdout, stderr) = run(
+        &base,
+        &[
+            "quickstart",
+            &project.to_string_lossy(),
+            "--profile",
+            "multi-venue",
+            "--html",
+            "--json-result",
+        ],
+    );
+    assert_eq!(code, 0, "multi-venue quickstart failed: {stderr}\n{stdout}");
+    assert!(
+        stdout.contains("backtest multi-builtin cross_venue_arbitrage"),
+        "首跑必须进入真实双腿内置回测入口：\n{stdout}"
+    );
+    assert!(
+        stdout.contains("[Multi-leg · Attribution] strategy=builtin-cross_venue_arbitrage-multi"),
+        "双腿回测必须输出组合归因：\n{stdout}"
+    );
+    assert!(
+        stdout.contains("input_kind=multi-barframe") && stdout.contains("[Report] evidence="),
+        "report 必须复核双腿输入并生成组合 EvidenceBundle：\n{stdout}"
+    );
+    assert!(
+        stdout.contains("[Report] html=")
+            && stdout.contains("[Report] equity_svg=")
+            && stdout.contains("[Report] fills_svg=")
+            && stdout.contains("[Report] monthly_svg="),
+        "--html 必须生成组合可视化报告：\n{stdout}"
+    );
+    assert!(
+        stdout.contains("\"operation\":\"run-evidence-input-and-artifact-verified\""),
+        "quickstart 必须实际执行 EvidenceBundle 离线校验：\n{stdout}"
+    );
+    assert!(
+        stdout.contains("network_accessed=false orders_sent=false"),
+        "状态输出必须证明首跑未访问网络或发送订单：\n{stdout}"
+    );
+    let result = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("[QuickstartResult] "))
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("结果必须是 JSON"))
+        .expect("--json-result 必须输出机器结果");
+    assert_eq!(result["schema_version"], 1);
+    assert_eq!(result["profile"], "multi-venue");
+    assert_eq!(result["verification"]["integrity_verified"], true);
+    assert_eq!(result["verification"]["input_identity_recomputed"], true);
+    assert!(
+        result["run"]["run_id"]
+            .as_str()
+            .is_some_and(|run_id| run_id.starts_with("multi-composition:")),
+        "机器结果必须指向组合运行身份：{}",
+        result
+    );
+    let report = PathBuf::from(
+        result["report_html_path"]
+            .as_str()
+            .expect("HTML path should be present"),
+    );
+    let evidence = PathBuf::from(
+        result["evidence_bundle_path"]
+            .as_str()
+            .expect("evidence path should be present"),
+    );
+    assert!(
+        report.is_file(),
+        "组合 HTML 报告不存在: {}",
+        report.display()
+    );
+    assert!(
+        evidence.is_file(),
+        "组合 EvidenceBundle 不存在: {}",
+        evidence.display()
+    );
+    assert!(report.starts_with(&project));
+    assert!(evidence.starts_with(&project));
+}
+
+#[test]
+fn multi_venue_quickstart_rejects_an_unbound_strategy_before_writing() {
+    let base = temp_base("multi venue strategy rejection");
+    let project = base.join("project");
+    let (code, _, stderr) = run(
+        &base,
+        &[
+            "quickstart",
+            &project.to_string_lossy(),
+            "--profile",
+            "multi-venue",
+            "--strategy",
+            "macd",
+        ],
+    );
+    assert_eq!(code, 2);
+    assert!(stderr.contains("固定使用模板策略 cross_venue_arbitrage"));
+    assert!(!project.exists(), "拒绝的首跑不能留下半成品目录");
 }
 
 /// A 股首跑用内置样例离线完成同一条项目链，不连接行情源或交易所。

@@ -13,6 +13,7 @@
 ### 2026-12-01 多交易所项目离线首跑
 
 - `init --profile multi-venue` 现在将已生成的双腿 BarFrame 与按完整交易所标的解析的共享市场规格接入 `backtest multi-builtin`，终端和 README 输出同一条可复制的回测命令；推荐流程随后生成报告。输出路径经过项目边界和符号链接检查；OKX 样例的杠杆档位为 10x/10% 初始保证金/5% 维持保证金，仅为离线回测演示，不代表交易所当前规则。首跑不连接交易所、不读取凭据或提交订单。
+- `qx-cli quickstart --profile multi-venue` 串起建项目、doctor、`cross_venue_arbitrage` 双腿回测、组合 HTML/SVG 报告、EvidenceBundle 校验和安全状态；通用报告按组合权益与双腿成交产物读取，不把组合结果误当成单标的。该入口只使用仓库离线样例，v0.4.2 预编译构件不包含此变更。
 
 - 当前 `main` 已包含 v0.4.2 tag 之后合入的首跑、Console 集成、策略目录、报告合同、PostgreSQL/runtime 索引和策略正确性改进；具体范围与不包含的交易所验收见 [v0.4.3 候选范围](../release-scope-0.4.3.md)。
 - 发布成熟度目录同步更新：PR #43 的 wheel 来源身份和跨渠道字节对齐门禁已经合入；只有下一版本真实 tag 发布流水线通过后，才能认定该发行渠道一致性得到验证。
