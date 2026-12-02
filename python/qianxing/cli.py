@@ -274,6 +274,16 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="show installed SDK and native use-case availability")
+    strategy = commands.add_parser(
+        "strategy",
+        help="list, initialize, and run built-in Rust strategies with the matching bundled CLI",
+        add_help=False,
+    )
+    strategy.add_argument(
+        "strategy_argv",
+        nargs=argparse.REMAINDER,
+        help="arguments for the bundled `qx-cli strategy` command (for example: list --json)",
+    )
     data = commands.add_parser(
         "data",
         help="list data sources, fetch bars/actions, install dataset bundles",
@@ -1295,6 +1305,37 @@ def _dispatch_command(argv: Sequence[str] | None = None) -> int:
             from qianxing_ashare.cli import main as data_main
 
             return data_main(args.data_argv, prog="qianxing data")
+        if args.command == "strategy":
+            from .report_renderer import ReportRendererError, require_report_renderer
+
+            try:
+                renderer = require_report_renderer()
+            except ReportRendererError as exc:
+                raise InvalidInputError(
+                    f"the bundled Rust strategy CLI is not ready: {exc}",
+                    payload={
+                        "category": "CLI_UNAVAILABLE",
+                        "message": str(exc),
+                        "renderer": exc.diagnostic,
+                    },
+                ) from exc
+            executable = renderer.get("path")
+            if not isinstance(executable, str) or not executable:
+                raise InvalidInputError(
+                    "the matching qx-cli executable is unavailable",
+                    payload={"category": "CLI_UNAVAILABLE", "message": "matching qx-cli executable is unavailable"},
+                )
+            try:
+                completed = subprocess.run(
+                    [executable, "strategy", *args.strategy_argv],
+                    check=False,
+                )
+            except OSError as exc:
+                raise InvalidInputError(
+                    f"cannot start the bundled Rust strategy CLI: {exc}",
+                    payload={"category": "CLI_UNAVAILABLE", "message": str(exc)},
+                ) from exc
+            return completed.returncode
         if args.command == "project":
             try:
                 if args.project_command == "init":

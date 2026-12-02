@@ -213,6 +213,18 @@ qianxing quickstart ./demo-formats --format html,xlsx,json --report-output repor
 
 Python sample quickstart 会额外生成并离线核验 `run_evidence.bundle_path` 指向的 EvidenceBundle；校验输入身份和已登记文件摘要，不自动重跑策略。分步项目报告可用 `qianxing project report ./demo RUN_ID --evidence` 生成并核验同类证据。
 
+#### 直接使用 Rust 内置策略
+
+包含此改进的 Python wheel 将内置策略目录、模板生成和回测命令统一挂在 `qianxing strategy` 下，复用 wheel 内与 Python 扩展版本、平台和 schema 相符的 `qx-cli`：
+
+```bash
+qianxing strategy list
+qianxing strategy init sma_cross ./sma.runtime.json --signal-knob fast_window=8 --signal-knob slow_window=34
+qianxing strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
+```
+
+脚本可用 `list --json` 或在 `init` 命令末尾加 `--json`，读取版本化目录或 `next_command` 参数数组。命令输出和退出码由同一 Rust CLI 原样返回；若 wheel 中没有匹配的 CLI，Python 入口会在运行策略前停止并报告身份诊断，不会回退到 PATH 上的不同构建。该桥接入口属于 v0.4.3 候选改进，v0.4.2 已发布 wheel 不包含它；从源码构建 wheel 时也必须先按项目构建步骤把 `qx-cli` 放入 `qianxing/_bin/`。
+
 #### 多交易所策略样例（离线）
 
 Python wheel 可用同一条 quickstart 命令体验双腿策略、组合报告和 EvidenceBundle：
