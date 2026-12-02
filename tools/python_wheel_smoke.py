@@ -147,6 +147,80 @@ def exercise_installed_quickstart() -> dict[str, object]:
         }
 
 
+def exercise_installed_builtin_quickstart() -> dict[str, object]:
+    """Run the wheel's built-in strategy path with the actual bundled Rust CLI."""
+    command = shutil.which("qianxing")
+    if command is None:
+        raise AssertionError("installed qianxing console entry point is missing from PATH")
+
+    environment = os.environ.copy()
+    environment.pop("QX_DEPLOY_DIR", None)
+    environment["QX_PYTHON"] = sys.executable
+    with tempfile.TemporaryDirectory(prefix="qianxing-wheel-builtin-first-run-") as temporary:
+        working = Path(temporary).resolve()
+        project = working / "builtin-project"
+        started = time.perf_counter()
+        process = subprocess.run(
+            [command, "quickstart", str(project), "--profile", "builtin", "--strategy", "macd"],
+            cwd=working,
+            env=environment,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+            check=False,
+        )
+        elapsed_seconds = time.perf_counter() - started
+        if process.returncode != 0:
+            raise AssertionError(
+                "installed qianxing built-in quickstart failed "
+                f"(exit {process.returncode})\nstdout:\n{process.stdout}\nstderr:\n{process.stderr}"
+            )
+        try:
+            result = json.loads(process.stdout)
+        except json.JSONDecodeError as error:
+            raise AssertionError(
+                "installed qianxing built-in quickstart must emit one JSON result: "
+                f"{process.stdout!r}"
+            ) from error
+
+        assert result["status"] == "succeeded", result
+        assert result["profile"] == "builtin", result
+        assert result["strategy"] == "macd", result
+        assert Path(result["project_root"]).resolve() == project, result["project_root"]
+        data = result["data"]
+        assert data["source"] == "bundled_sample", data
+        assert data["is_sample"] is True, data
+        assert data["network_accessed"] is False, data
+        assert data["credentials_loaded"] is False, data
+        assert data["orders_submitted"] is False, data
+        renderer = result["report_renderer"]
+        assert renderer["origin"] == "bundled", renderer
+        assert renderer["status"] == "ready", renderer
+        assert renderer["version_compatibility"] == "matched", renderer
+
+        runtime = Path(result["runtime_config_path"]).resolve(strict=True)
+        report = Path(result["report_html_path"]).resolve(strict=True)
+        evidence = Path(result["run_evidence"]["bundle_path"]).resolve(strict=True)
+        for artifact in (runtime, report, evidence):
+            artifact.relative_to(project)
+            assert artifact.stat().st_size > 0, artifact
+        run_evidence = result["run_evidence"]
+        assert run_evidence["integrity_verified"] is True, run_evidence
+        assert run_evidence["input_identity_recomputed"] is True, run_evidence
+        assert isinstance(run_evidence["run_id"], str) and run_evidence["run_id"], run_evidence
+        assert isinstance(run_evidence["result_hash"], str) and run_evidence["result_hash"], run_evidence
+
+        return {
+            "run_id": run_evidence["run_id"],
+            "result_hash": run_evidence["result_hash"],
+            "elapsed_seconds": round(elapsed_seconds, 3),
+            "report_bytes": report.stat().st_size,
+            "evidence_bytes": evidence.stat().st_size,
+            "renderer_origin": renderer["origin"],
+        }
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         raise SystemExit("usage: python_wheel_smoke.py <repository-root>")
@@ -156,6 +230,7 @@ def main() -> int:
     assert native_version == installed_version, (native_version, installed_version)
     root = Path(sys.argv[1]).resolve()
     quickstart = exercise_installed_quickstart()
+    builtin_quickstart = exercise_installed_builtin_quickstart()
     bars = root / "deploy" / "qianxing.bar-frame.example.json"
     primary = root / "deploy" / "qianxing.bar-frame.pairs-primary.example.json"
     reference = root / "deploy" / "qianxing.bar-frame.pairs-reference.example.json"
@@ -449,6 +524,12 @@ def main() -> int:
             f"quickstart_report_bytes={quickstart['report_bytes']} "
             f"quickstart_report_sha256={quickstart['report_sha256']} "
             f"quickstart_renderer={quickstart['renderer_origin']} "
+            f"builtin_quickstart_run={builtin_quickstart['run_id']} "
+            f"builtin_quickstart_hash={builtin_quickstart['result_hash']} "
+            f"builtin_quickstart_seconds={builtin_quickstart['elapsed_seconds']} "
+            f"builtin_report_bytes={builtin_quickstart['report_bytes']} "
+            f"builtin_evidence_bytes={builtin_quickstart['evidence_bytes']} "
+            f"builtin_renderer={builtin_quickstart['renderer_origin']} "
             f"strategies={len(strategies)} rows={verdict.rows} fills={outcome.fills} "
             f"ashare_fills={ashare_outcome.fills} "
             f"classic_selection={classic_selection.succeeded_candidates}/{classic_selection.total_candidates} "

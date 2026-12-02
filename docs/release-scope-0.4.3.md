@@ -28,6 +28,10 @@ PR [#113](https://github.com/coeasy/qianxing/pull/113) 已合入 `main`，提交
 
 Python wheel 的 `qianxing strategy list/init/backtest` 复用 wheel 内的同版本 `qx-cli`，版本、平台或 schema 不匹配时失败关闭；`qianxing quickstart --profile builtin --strategy macd` 一条命令完成本地样例回测、HTML 报告和 EvidenceBundle 校验。快速首跑默认 MACD，可显式改用其他单标的内置策略；返回结构化运行身份、数据来源和报告路径。新增 6 项策略命令桥接测试、3 项 built-in quickstart 测试；`test_project_runs.py` 71 项全过（2 项因 Windows 符号链接权限跳过）。本次改进尚无对应 hosted CI 检查记录，不以本地用例代替跨平台 wheel 验收；仍未创建 v0.4.3 tag 或发布安装包。
 
+### 2026-12-03 · wheel 内置策略真实 CLI 验收
+
+clean-install wheel 消费检查现直接执行已安装 `qianxing quickstart --profile builtin`，验证随 wheel 打包的 Rust CLI、HTML 报告、EvidenceBundle、运行身份及不联网/不取凭据/不下单标记。该检查加入 Linux、macOS、Windows 的 Python 3.12 消费矩阵；当前尚无对应 hosted run 结果，因此不计为通过，也不改变 v0.4.3 发布状态。
+
 这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读、crates.io clean consumer 和授权 testnet 验收仍需在相应发行/凭据条件具备后完成。
 
 ## 必须通过的候选验收
