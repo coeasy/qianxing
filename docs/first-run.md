@@ -29,6 +29,12 @@ CLI 还提供按角色分流的五步指南：`qx-cli guide researcher`、`qx-cl
 `qx-cli guide operator` 和 `qx-cli guide integrator`。脚本可运行 `qx-cli guide --json` 读取版本化步骤，
 也可在 `--json` 后指定一个角色筛选结果。
 
+集成者指南现在给出仓库根目录可直接运行的 Rust SDK 首跑命令：
+`cargo run --manifest-path examples/rust-sdk-quickstart/Cargo.toml --locked --release`。
+它作为独立 Cargo 消费者从 crates.io 使用 `qx-sdk 0.4.2`，校验示例数据、运行回测并复核产物；
+随后可把 `Cargo.toml` 依赖和 `src/main.rs` 调用复制进自己的工程。示例使用教学 K 线，输出写入当前目录下的 `runs/`。
+远程 HTTP 适配器 `qx-sdk-http` 仍是源码工作区组件，尚未发布到 crates.io，需按其独立说明接入。
+
 ---
 
 ## A. 只装 CLI（不需要 Python）【已实现】

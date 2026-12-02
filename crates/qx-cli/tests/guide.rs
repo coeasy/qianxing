@@ -79,9 +79,14 @@ fn role_guides_are_reachable_and_keep_the_first_report_path_within_five_steps() 
             })
             .count();
         assert_eq!(steps, 5, "{role} must give five actionable steps at most");
+        let copyable_command = if role == "integrator" {
+            "cargo run --manifest-path examples/rust-sdk-quickstart/Cargo.toml --locked --release"
+        } else {
+            "qx-cli "
+        };
         assert!(
-            stdout.contains("qx-cli "),
-            "commands must be copyable: {stdout}"
+            stdout.contains(copyable_command),
+            "guide must include its copyable first command: {stdout}"
         );
         assert!(
             stdout.contains("术语 / Terms"),
@@ -130,10 +135,51 @@ fn guide_json_lists_four_machine_readable_five_step_paths() {
             assert!(step["action"].as_str().is_some());
             assert!(step["result"].as_str().is_some());
             if let Some(command) = step["command"].as_str() {
-                assert!(command.starts_with("qx-cli "), "{command}");
+                assert!(
+                    command.starts_with("qx-cli ") || command.starts_with("cargo "),
+                    "guide commands must be copyable shell commands: {command}"
+                );
             }
         }
         assert_eq!(audience["terms"].as_array().map(Vec::len), Some(3));
+    }
+}
+
+#[test]
+fn integrator_guide_points_to_the_published_standalone_sdk_consumer() {
+    let output = Command::new(env!("CARGO_BIN_EXE_qx-cli"))
+        .args(["guide", "--json", "integrator"])
+        .output()
+        .expect("run integrator guide JSON");
+    assert_eq!(output.status.code(), Some(0));
+    let document: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("integrator guide JSON");
+    let steps = document["audiences"][0]["steps"]
+        .as_array()
+        .expect("integrator steps");
+    assert_eq!(steps.len(), 5);
+    assert_eq!(
+        steps[0]["command"],
+        "cargo run --manifest-path examples/rust-sdk-quickstart/Cargo.toml --locked --release"
+    );
+    assert_eq!(
+        steps[1]["command"],
+        "qx-cli plan schema-registry maturity/schema-registry.json --json"
+    );
+    assert!(steps[2..].iter().all(|step| step["command"].is_null()));
+
+    let repository = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let example = repository.join("examples/rust-sdk-quickstart");
+    let cargo_toml = std::fs::read_to_string(example.join("Cargo.toml"))
+        .expect("standalone SDK consumer manifest exists");
+    let readme = std::fs::read_to_string(example.join("README.md"))
+        .expect("standalone SDK consumer instructions exist");
+    let source = std::fs::read_to_string(example.join("src/main.rs"))
+        .expect("standalone SDK consumer source exists");
+    assert!(cargo_toml.contains("qx-sdk = \"0.4.2\""));
+    assert!(readme.contains("cargo run --locked --release"));
+    for api in ["validate_dataset", "run_backtest", "verify_run"] {
+        assert!(source.contains(api), "SDK quickstart must exercise {api}");
     }
 }
 

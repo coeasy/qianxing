@@ -103,33 +103,35 @@ const OPERATOR_STEPS: [GuideStep; 5] = [
 const INTEGRATOR_STEPS: [GuideStep; 5] = [
     GuideStep {
         number: 1,
-        action: "运行",
-        command: Some("qx-cli config explain <runtime.json> --json"),
-        result: "获取脱敏后的有效配置",
+        action: "在仓库根目录运行 crates.io 独立消费者样例",
+        command: Some(
+            "cargo run --manifest-path examples/rust-sdk-quickstart/Cargo.toml --locked --release",
+        ),
+        result: "编译并运行一个完整的 qx-sdk 集成程序",
     },
     GuideStep {
         number: 2,
-        action: "运行",
+        action: "查看共享契约版本",
         command: Some("qx-cli plan schema-registry maturity/schema-registry.json --json"),
-        result: "查看登记的契约版本",
+        result: "确认 SDK 请求和结果所使用的 schema",
     },
     GuideStep {
         number: 3,
-        action: "用",
-        command: Some("qx-cli app validate-dataset <DatasetSpec.json>"),
-        result: "检查输入数据集",
+        action: "照示例 Cargo.toml 和 src/main.rs 接入 BarFrame 与 Client::validate_dataset",
+        command: None,
+        result: "先检查数据可用性，再进入回测",
     },
     GuideStep {
         number: 4,
-        action: "用",
-        command: Some("qx-cli app backtest <BacktestSpec.json>"),
-        result: "运行应用层回测并读取 stdout 的产物路径",
+        action: "用 Client::run_backtest 和 Client::verify_run 串起回测与复核",
+        command: None,
+        result: "同一 SDK 输入类型贯通执行和产物校验",
     },
     GuideStep {
         number: 5,
-        action: "将该路径交给",
-        command: Some("qx-cli app verify <BacktestOutcome.json>"),
-        result: "HTTP/SDK 消费者可查部署 API 文档",
+        action: "读取程序输出的 runs/ 目录",
+        command: None,
+        result: "检查 result_hash、摘要、权益曲线与成交文件；样例行情仅供教学",
     },
 ];
 
@@ -180,16 +182,16 @@ const OPERATOR_TERMS: [GuideTerm; 3] = [
 
 const INTEGRATOR_TERMS: [GuideTerm; 3] = [
     GuideTerm {
-        term: "应用用例",
-        translation: "use case",
+        term: "BarFrame",
+        translation: "周期行情表",
     },
     GuideTerm {
-        term: "数据集清单",
-        translation: "DatasetManifest",
+        term: "BacktestSpec",
+        translation: "回测请求",
     },
     GuideTerm {
-        term: "契约矩阵",
-        translation: "contract matrix",
+        term: "结果指纹",
+        translation: "result_hash",
     },
 ];
 
@@ -296,7 +298,7 @@ fn audience_guide(audience: GuideAudience) -> AudienceGuide {
             "integrator",
             "集成者",
             "Integrator",
-            "通过 CLI 契约接入数据集与回测用例",
+            "通过已发布 Rust SDK 完成数据校验、回测和产物复核",
             &INTEGRATOR_STEPS[..],
             &INTEGRATOR_TERMS[..],
         ),
