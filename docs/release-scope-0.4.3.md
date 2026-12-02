@@ -36,6 +36,10 @@ clean-install wheel 消费检查现直接执行已安装 `qianxing quickstart --
 
 将 sample 与 builtin wheel quickstart 收敛到同一子进程执行器，避免重复维护环境准备、超时、失败诊断和 JSON 结果解析。针对 Actions run #46939398010 的架构 shard 0/4，本机复跑同一命令得到 427/427 通过；该 run 对应旧代码且已取消，修复后的跨平台 clean-install 消费仍需新的 hosted CI 结果确认。
 
+### 2026-12-03 · PR #121 hosted CI 完成
+
+PR [#121](https://github.com/coeasy/qianxing/pull/121) 已 squash 合并为 `09b55d3`。CI [run #46941008673](https://github.com/coeasy/qianxing/actions/runs/46941008673) 的 39/39 个 job 全部通过、无失败；Python wheel 消费矩阵覆盖 Linux/macOS/Windows 与 Python 3.10–3.13，三个平台的 wheel 构建 smoke 和 Python 3.12 clean-install quickstart 均通过。此 CI 的 Binance testnet 真实凭据步骤因未配置凭据而跳过，不计作 testnet 通过。候选尚未创建 tag 或发布，当前正式版仍为 v0.4.2。
+
 这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读、crates.io clean consumer 和授权 testnet 验收仍需在相应发行/凭据条件具备后完成。
 
 ## 必须通过的候选验收
