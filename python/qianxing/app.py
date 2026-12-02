@@ -250,6 +250,9 @@ class StrategyRecipeParameter:
     name: str
     config_key: str | None
     default_value: int
+    minimum_inclusive: int | None
+    maximum_inclusive: int | None
+    exclusive_less_than: str | None
     unit: str
     configurable: bool
     description: str
@@ -261,11 +264,15 @@ class BuiltinStrategyRecipe:
     name: str
     family: str
     description: str
+    market_scope: str
+    market_suitability: tuple[str, ...]
     required_inputs: tuple[str, ...]
     signal_parameters: tuple[StrategyRecipeParameter, ...]
     cost_inputs: tuple[str, ...]
+    fee_slippage_assumptions: tuple[str, ...]
     risk_notes: tuple[str, ...]
     validation_notes: tuple[str, ...]
+    live_use_restrictions: tuple[str, ...]
 
 
 _BUILTIN_STRATEGY_INFO_KEYS = frozenset(
@@ -313,15 +320,22 @@ def _parse_builtin_strategy_catalog(value: Any) -> tuple[BuiltinStrategyInfo, ..
 
 _STRATEGY_RECIPE_KEYS = frozenset(
     {
-        "id", "name", "family", "description", "required_inputs",
-        "signal_parameters", "cost_inputs", "risk_notes", "validation_notes",
+        "id", "name", "family", "description", "market_scope", "market_suitability",
+        "required_inputs", "signal_parameters", "cost_inputs", "fee_slippage_assumptions",
+        "risk_notes", "validation_notes", "live_use_restrictions",
     }
 )
 _STRATEGY_RECIPE_PARAMETER_KEYS = frozenset(
-    {"name", "config_key", "default_value", "unit", "configurable", "description"}
+    {
+        "name", "config_key", "default_value", "minimum_inclusive", "maximum_inclusive",
+        "exclusive_less_than", "unit", "configurable", "description",
+    }
 )
 _STRATEGY_RECIPE_FAMILIES = frozenset(
     {"trend", "mean_reversion", "breakout", "momentum", "grid", "arbitrage"}
+)
+_STRATEGY_RECIPE_MARKET_SCOPES = frozenset(
+    {"single_instrument_ohlcv", "aligned_two_instrument_ohlcv"}
 )
 
 
@@ -330,7 +344,7 @@ def _parse_builtin_strategy_recipes(value: Any) -> tuple[BuiltinStrategyRecipe, 
         not isinstance(value, dict)
         or set(value) != {"schema_version", "recipes"}
         or type(value["schema_version"]) is not int
-        or value["schema_version"] != 1
+        or value["schema_version"] != 2
     ):
         raise ValueError("strategy recipe catalog has an invalid versioned envelope")
     entries = value["recipes"]
@@ -358,11 +372,14 @@ def _parse_builtin_strategy_recipes(value: Any) -> tuple[BuiltinStrategyRecipe, 
         recipe_id, name, family, description = (
             entry["id"], entry["name"], entry["family"], entry["description"]
         )
+        market_scope = entry["market_scope"]
         if (
             not isinstance(recipe_id, str) or not recipe_id.strip()
             or not isinstance(name, str) or not name.strip()
             or not isinstance(family, str) or family not in _STRATEGY_RECIPE_FAMILIES
             or not isinstance(description, str) or not description.strip()
+            or not isinstance(market_scope, str)
+            or market_scope not in _STRATEGY_RECIPE_MARKET_SCOPES
             or name in names or recipe_id in ids
         ):
             raise ValueError(f"{label} has invalid or duplicate identity fields")
@@ -377,20 +394,44 @@ def _parse_builtin_strategy_recipes(value: Any) -> tuple[BuiltinStrategyRecipe, 
                 raise ValueError(f"{parameter_label} has an invalid field set")
             config_key = parameter["config_key"]
             default_value = parameter["default_value"]
+            minimum_inclusive = parameter["minimum_inclusive"]
+            maximum_inclusive = parameter["maximum_inclusive"]
+            exclusive_less_than = parameter["exclusive_less_than"]
             configurable = parameter["configurable"]
             if (
                 not isinstance(parameter["name"], str) or not parameter["name"].strip()
                 or (config_key is not None and (not isinstance(config_key, str) or not config_key.strip()))
                 or type(default_value) is not int
+                or (minimum_inclusive is not None and type(minimum_inclusive) is not int)
+                or (minimum_inclusive is not None and minimum_inclusive > default_value)
+                or (maximum_inclusive is not None and type(maximum_inclusive) is not int)
+                or (maximum_inclusive is not None and maximum_inclusive < default_value)
+                or (minimum_inclusive is not None and maximum_inclusive is not None
+                    and minimum_inclusive > maximum_inclusive)
+                or (exclusive_less_than is not None and (
+                    not isinstance(exclusive_less_than, str) or not exclusive_less_than.strip()
+                ))
                 or not isinstance(parameter["unit"], str) or not parameter["unit"].strip()
                 or type(configurable) is not bool
                 or configurable != (config_key is not None)
+                or configurable != (minimum_inclusive is not None)
+                or (not configurable and exclusive_less_than is not None)
                 or not isinstance(parameter["description"], str) or not parameter["description"].strip()
                 or parameter["name"] in parameter_names
             ):
                 raise ValueError(f"{parameter_label} has invalid values")
             parameter_names.add(parameter["name"])
             parsed_parameters.append(StrategyRecipeParameter(**parameter))
+        if any(
+            parameter.exclusive_less_than is not None
+            and parameter.exclusive_less_than not in parameter_names
+            for parameter in parsed_parameters
+        ):
+            raise ValueError(f"{label}.signal_parameters contains an unknown relational bound")
+        required_inputs = text_tuple(entry, "required_inputs", label)
+        expected_input_count = 2 if market_scope == "aligned_two_instrument_ohlcv" else 1
+        if len(required_inputs) != expected_input_count:
+            raise ValueError(f"{label}.required_inputs do not match market_scope")
         names.add(name)
         ids.add(recipe_id)
         recipes.append(
@@ -399,11 +440,17 @@ def _parse_builtin_strategy_recipes(value: Any) -> tuple[BuiltinStrategyRecipe, 
                 name=name,
                 family=family,
                 description=description,
-                required_inputs=text_tuple(entry, "required_inputs", label),
+                market_scope=market_scope,
+                market_suitability=text_tuple(entry, "market_suitability", label),
+                required_inputs=required_inputs,
                 signal_parameters=tuple(parsed_parameters),
                 cost_inputs=text_tuple(entry, "cost_inputs", label),
+                fee_slippage_assumptions=text_tuple(
+                    entry, "fee_slippage_assumptions", label
+                ),
                 risk_notes=text_tuple(entry, "risk_notes", label),
                 validation_notes=text_tuple(entry, "validation_notes", label),
+                live_use_restrictions=text_tuple(entry, "live_use_restrictions", label),
             )
         )
     return tuple(recipes)

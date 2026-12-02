@@ -274,6 +274,26 @@ fn strategy_init_writes_a_self_contained_project() {
         !payload.contains("deploy/"),
         "generated config leaks deploy paths:\n{payload}"
     );
+    let readme = std::fs::read_to_string(root.join("README.qianxing.md"))
+        .expect("strategy init writes an onboarding README");
+    for required in [
+        "市场适用性",
+        "参数边界",
+        "无显式上界",
+        "兼容默认口径",
+        "风险说明",
+        "禁止实盘条件",
+        "不得晋级实盘",
+    ] {
+        assert!(
+            readme.contains(required),
+            "generated strategy README is missing {required}:\n{readme}"
+        );
+    }
+    assert!(
+        readme.contains("builtin_fast_window") && readme.contains("slow_window"),
+        "generated strategy README must expose the SMA relational parameter bounds:\n{readme}"
+    );
     let step = stdout
         .lines()
         .find(|line| line.starts_with("下一步："))
