@@ -27,7 +27,7 @@ qianxing project run ./my-strategy
 qianxing project report ./my-strategy
 ```
 
-初始化会生成可编辑的 Python 策略和离线样例数据；报告命令读取最近一次成功运行并生成 HTML。参数实验、真实数据接入和逐步排障见[首跑指南](docs/first-run.md)。
+初始化会生成可编辑的 Python 策略和离线样例数据；报告命令使用最近一次运行，若该次运行失败会提示检查，不会回退旧结果。成功运行后可打开生成的 HTML。参数实验、真实数据接入和逐步排障见[首跑指南](docs/first-run.md)。
 
 使用 OKX 或 Bitget 的公开行情时，安装同版本的 CCXT 可选依赖。wheel 包含匹配的 Rust CLI，使用当前 Python 环境下载行情、运行回测并生成 HTML 报告。
 
