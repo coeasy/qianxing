@@ -36,7 +36,11 @@ class StrategyCliBridgeTests(unittest.TestCase):
             ),
             patch(
                 "qianxing.report_renderer.require_report_renderer",
-                return_value={"path": "/wheel/qianxing/_bin/qx-cli", "status": "ready"},
+                return_value={
+                    "path": "/wheel/qianxing/_bin/qx-cli",
+                    "status": "ready",
+                    "version_compatibility": "matched",
+                },
             ) as resolver,
             patch("qianxing.cli.subprocess.run", return_value=completed) as run,
             contextlib.redirect_stdout(output),
@@ -60,7 +64,7 @@ class StrategyCliBridgeTests(unittest.TestCase):
             ),
             patch(
                 "qianxing.report_renderer.require_report_renderer",
-                return_value={"path": "qx-cli", "status": "ready"},
+                return_value={"path": "qx-cli", "status": "ready", "version_compatibility": "matched"},
             ),
             patch("qianxing.cli.subprocess.run", return_value=completed),
         ):
@@ -102,7 +106,11 @@ class StrategyCliBridgeTests(unittest.TestCase):
             ),
             patch(
                 "qianxing.report_renderer.require_report_renderer",
-                return_value={"path": "/wheel/qianxing/_bin/qx-cli", "status": "ready"},
+                return_value={
+                    "path": "/wheel/qianxing/_bin/qx-cli",
+                    "status": "ready",
+                    "version_compatibility": "matched",
+                },
             ),
             patch("qianxing.cli.subprocess.run", side_effect=FileNotFoundError("missing executable")),
             contextlib.redirect_stderr(stderr),
@@ -113,6 +121,32 @@ class StrategyCliBridgeTests(unittest.TestCase):
         error = json.loads(stderr.getvalue())
         self.assertEqual(error["category"], "CLI_UNAVAILABLE")
         self.assertIn("missing executable", error["message"])
+
+    def test_strategy_command_rejects_a_compatible_but_nonmatching_bundled_version(self):
+        stderr = io.StringIO()
+        with (
+            patch(
+                "qianxing.report_renderer._bundled_renderer",
+                return_value=Path("qianxing/_bin/qx-cli"),
+            ),
+            patch(
+                "qianxing.report_renderer.require_report_renderer",
+                return_value={
+                    "path": "/wheel/qianxing/_bin/qx-cli",
+                    "status": "ready",
+                    "version_compatibility": "compatible",
+                },
+            ),
+            patch("qianxing.cli.subprocess.run") as run,
+            contextlib.redirect_stderr(stderr),
+        ):
+            status = cli.main(["strategy", "list"])
+
+        self.assertEqual(status, 2)
+        run.assert_not_called()
+        error = json.loads(stderr.getvalue())
+        self.assertEqual(error["category"], "CLI_UNAVAILABLE")
+        self.assertIn("exactly match", error["message"])
 
 
 if __name__ == "__main__":

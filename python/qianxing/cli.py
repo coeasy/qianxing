@@ -1329,6 +1329,16 @@ def _dispatch_command(argv: Sequence[str] | None = None) -> int:
                     "the matching qx-cli executable is unavailable",
                     payload={"category": "CLI_UNAVAILABLE", "message": "matching qx-cli executable is unavailable"},
                 )
+            if renderer.get("version_compatibility") != "matched":
+                message = "the wheel-bundled qx-cli version must exactly match the Python package"
+                raise InvalidInputError(
+                    message,
+                    payload={
+                        "category": "CLI_UNAVAILABLE",
+                        "message": message,
+                        "renderer": renderer,
+                    },
+                )
             try:
                 completed = subprocess.run(
                     [executable, "strategy", *args.strategy_argv],
