@@ -110,7 +110,7 @@ class MultiAccountHtmlTest(unittest.TestCase):
         self.assertIn('id="accountSelect"', page)
         self.assertIn('id="equityChart"', page)
         self.assertIn("BigInt(points[0].equity_raw)", page)
-        self.assertIn("weighted_return_bps", page)
+        self.assertIn("资金加权收益 bps", page)
         self.assertIn("各账户独立运行、独立本金", page)
         self.assertIn("批次不完整", page)
         self.assertIn("100125000000000000000", page)
