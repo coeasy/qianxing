@@ -30,11 +30,11 @@ Python wheel 的 `qianxing strategy list/init/backtest` 复用 wheel 内的同�
 
 ### 2026-12-03 · wheel 内置策略真实 CLI 验收
 
-clean-install wheel 消费检查现直接执行已安装 `qianxing quickstart --profile builtin`，验证随 wheel 打包的 Rust CLI、HTML 报告、EvidenceBundle、运行身份及不联网/不取凭据/不下单标记。该检查加入 Linux、macOS、Windows 的 Python 3.12 消费矩阵；已进入 Actions run #46939398010；该次运行的架构 shard 0/4 发现重复的子进程启动代码，wheel 消费任务仍在进行，故不计为通过，也不改变 v0.4.3 发布状态。
+clean-install wheel 消费检查现直接执行已安装 `qianxing quickstart --profile builtin`，验证随 wheel 打包的 Rust CLI、HTML 报告、EvidenceBundle、运行身份及不联网/不取凭据/不下单标记。该检查加入 Linux、macOS、Windows 的 Python 3.12 消费矩阵；Actions run #46939398010 的架构 shard 0/4 因重复子进程启动代码失败，随后该次运行被取消，wheel 消费结果未完成；当前不计为通过，也不改变 v0.4.3 发布状态。
 
 ### 2026-12-03 · wheel smoke 架构门禁修复
 
-将 sample 与 builtin wheel quickstart 收敛到同一子进程执行器，避免重复维护环境准备、超时、失败诊断和 JSON 结果解析。针对 Actions run #46939398010 的架构 shard 0/4，本机复跑同一命令得到 427/427 通过；该 run 对应旧代码，修复后的跨平台 clean-install 消费仍需新的 hosted CI 结果确认。
+将 sample 与 builtin wheel quickstart 收敛到同一子进程执行器，避免重复维护环境准备、超时、失败诊断和 JSON 结果解析。针对 Actions run #46939398010 的架构 shard 0/4，本机复跑同一命令得到 427/427 通过；该 run 对应旧代码且已取消，修复后的跨平台 clean-install 消费仍需新的 hosted CI 结果确认。
 
 这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读、crates.io clean consumer 和授权 testnet 验收仍需在相应发行/凭据条件具备后完成。
 
