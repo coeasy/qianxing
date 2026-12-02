@@ -1306,10 +1306,14 @@ def _dispatch_command(argv: Sequence[str] | None = None) -> int:
 
             return data_main(args.data_argv, prog="qianxing data")
         if args.command == "strategy":
-            from .report_renderer import ReportRendererError, require_report_renderer
+            from .report_renderer import (
+                ReportRendererError,
+                _bundled_renderer,
+                require_report_renderer,
+            )
 
             try:
-                renderer = require_report_renderer()
+                renderer = require_report_renderer(_bundled_renderer())
             except ReportRendererError as exc:
                 raise InvalidInputError(
                     f"the bundled Rust strategy CLI is not ready: {exc}",

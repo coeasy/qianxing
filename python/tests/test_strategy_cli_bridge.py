@@ -6,8 +6,8 @@ import contextlib
 import io
 import json
 from pathlib import Path
-import sys
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -31,6 +31,10 @@ class StrategyCliBridgeTests(unittest.TestCase):
         )
         with (
             patch(
+                "qianxing.report_renderer._bundled_renderer",
+                return_value=Path("qianxing/_bin/qx-cli"),
+            ),
+            patch(
                 "qianxing.report_renderer.require_report_renderer",
                 return_value={"path": "/wheel/qianxing/_bin/qx-cli", "status": "ready"},
             ) as resolver,
@@ -40,7 +44,7 @@ class StrategyCliBridgeTests(unittest.TestCase):
             status = cli.main(["strategy", "list", "--json"])
 
         self.assertEqual(status, 0)
-        resolver.assert_called_once_with()
+        resolver.assert_called_once_with(Path("qianxing/_bin/qx-cli"))
         run.assert_called_once_with(
             ["/wheel/qianxing/_bin/qx-cli", "strategy", "list", "--json"],
             check=False,
@@ -50,6 +54,10 @@ class StrategyCliBridgeTests(unittest.TestCase):
     def test_strategy_command_returns_native_cli_exit_code(self):
         completed = subprocess.CompletedProcess(["qx-cli"], 2)
         with (
+            patch(
+                "qianxing.report_renderer._bundled_renderer",
+                return_value=Path("qianxing/_bin/qx-cli"),
+            ),
             patch(
                 "qianxing.report_renderer.require_report_renderer",
                 return_value={"path": "qx-cli", "status": "ready"},
@@ -66,6 +74,10 @@ class StrategyCliBridgeTests(unittest.TestCase):
         }
         stderr = io.StringIO()
         with (
+            patch(
+                "qianxing.report_renderer._bundled_renderer",
+                return_value=Path("qianxing/_bin/qx-cli"),
+            ),
             patch(
                 "qianxing.report_renderer.require_report_renderer",
                 side_effect=ReportRendererError(diagnostic),
@@ -84,6 +96,10 @@ class StrategyCliBridgeTests(unittest.TestCase):
     def test_strategy_command_reports_process_start_failure_as_actionable_json(self):
         stderr = io.StringIO()
         with (
+            patch(
+                "qianxing.report_renderer._bundled_renderer",
+                return_value=Path("qianxing/_bin/qx-cli"),
+            ),
             patch(
                 "qianxing.report_renderer.require_report_renderer",
                 return_value={"path": "/wheel/qianxing/_bin/qx-cli", "status": "ready"},

@@ -37,7 +37,7 @@ qianxing strategy init sma_cross ./sma.runtime.json --signal-knob fast_window=8 
 qianxing strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 ```
 
-Python 入口会先核对 wheel 内 `qx-cli` 的版本、平台和 schema 身份；不匹配时停止并给出诊断，不会静默改用 PATH 上的另一个版本。此入口属于 v0.4.3 候选改进，尚未包含在已发布的 v0.4.2 wheel 中。
+Python 入口显式使用 wheel 内 `qx-cli`，并先核对其版本、平台和 schema 身份；缺失或不匹配时停止并给出诊断，不会改用 PATH 上的另一个版本。此入口属于 v0.4.3 候选改进，尚未包含在已发布的 v0.4.2 wheel 中。
 
 使用 OKX 或 Bitget 的公开行情时，安装同版本的 CCXT 可选依赖。wheel 包含匹配的 Rust CLI，使用当前 Python 环境下载行情、运行回测并生成 HTML 报告。
 

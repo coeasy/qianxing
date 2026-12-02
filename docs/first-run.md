@@ -223,7 +223,7 @@ qianxing strategy init sma_cross ./sma.runtime.json --signal-knob fast_window=8 
 qianxing strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 ```
 
-脚本可用 `list --json` 或在 `init` 命令末尾加 `--json`，读取版本化目录或 `next_command` 参数数组。命令输出和退出码由同一 Rust CLI 原样返回；若 wheel 中没有匹配的 CLI，Python 入口会在运行策略前停止并报告身份诊断，不会回退到 PATH 上的不同构建。该桥接入口属于 v0.4.3 候选改进，v0.4.2 已发布 wheel 不包含它；从源码构建 wheel 时也必须先按项目构建步骤把 `qx-cli` 放入 `qianxing/_bin/`。
+脚本可用 `list --json` 或在 `init` 命令末尾加 `--json`，读取版本化目录或 `next_command` 参数数组。命令输出和退出码由同一 Rust CLI 原样返回；Python 入口显式使用 wheel 内的 `qx-cli`，若它缺失或身份不匹配，就在运行策略前停止并报告诊断，不会回退到 PATH 上的其他构建。该桥接入口属于 v0.4.3 候选改进，v0.4.2 已发布 wheel 不包含它；从源码构建 wheel 时也必须先按项目构建步骤把 `qx-cli` 放入 `qianxing/_bin/`。
 
 #### 多交易所策略样例（离线）
 
