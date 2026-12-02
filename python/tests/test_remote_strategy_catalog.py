@@ -272,7 +272,7 @@ class RemoteStrategyCatalogTest(unittest.TestCase):
             "live_use_restrictions": ["no live use"],
         }
         malformed = (
-            {"schema_version": 1, "recipes": [valid]},
+            {"schema_version": 0, "recipes": [valid]},
             {"schema_version": 3, "recipes": [valid]},
             {"schema_version": 2, "recipes": [{**valid, "family": "unknown"}]},
             {"schema_version": 2, "recipes": [{**valid, "market_scope": "unknown"}]},
@@ -289,6 +289,44 @@ class RemoteStrategyCatalogTest(unittest.TestCase):
                 self.assertRaisesRegex(QianxingError, "invalid built-in strategy recipe catalog"),
             ):
                 client.list_builtin_strategy_recipes()
+
+    def test_remote_recipe_catalog_keeps_legacy_v1_server_compatible(self) -> None:
+        payload = {
+            "schema_version": 1,
+            "recipes": [{
+                "id": "builtin.ema_cross.v1",
+                "name": "ema_cross",
+                "family": "trend",
+                "description": "EMA crossover",
+                "required_inputs": ["bar_series"],
+                "signal_parameters": [{
+                    "name": "fast_window",
+                    "config_key": "builtin_fast_window",
+                    "default_value": 5,
+                    "unit": "bars",
+                    "configurable": True,
+                    "description": "fast window",
+                }],
+                "cost_inputs": ["fees"],
+                "risk_notes": ["cap exposure"],
+                "validation_notes": ["validate OOS"],
+            }],
+        }
+        client = AppClient("https://localhost")
+        with patch.object(client, "_request_json_value", return_value=payload):
+            (recipe,) = client.list_builtin_strategy_recipes()
+
+        self.assertEqual(recipe.name, "ema_cross")
+        self.assertIsNone(recipe.market_scope)
+        self.assertEqual(recipe.market_suitability, ())
+        self.assertEqual(recipe.required_inputs, ("bar_series",))
+        self.assertEqual(recipe.fee_slippage_assumptions, ())
+        self.assertEqual(recipe.live_use_restrictions, ())
+        (parameter,) = recipe.signal_parameters
+        self.assertTrue(parameter.configurable)
+        self.assertIsNone(parameter.minimum_inclusive)
+        self.assertIsNone(parameter.maximum_inclusive)
+        self.assertIsNone(parameter.exclusive_less_than)
 
 
 if __name__ == "__main__":
