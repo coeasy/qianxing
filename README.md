@@ -29,6 +29,16 @@ qianxing project report ./my-strategy
 
 初始化会生成可编辑的 Python 策略和离线样例数据；报告命令使用最近一次运行，若该次运行失败会提示检查，不会回退旧结果。成功运行后可打开生成的 HTML。参数实验、真实数据接入和逐步排障见[首跑指南](docs/first-run.md)。
 
+从包含此改进的源码构建的 Python wheel 还可直接使用内置策略命令，无须单独安装 `qx-cli`：
+
+```bash
+qianxing strategy list
+qianxing strategy init sma_cross ./sma.runtime.json --signal-knob fast_window=8 --signal-knob slow_window=34
+qianxing strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
+```
+
+Python 入口显式使用 wheel 内 `qx-cli`，并先核对其准确版本、平台和 schema 身份；缺失或不匹配时停止并给出诊断，不会改用 PATH 上的另一个版本。此入口属于 v0.4.3 候选改进，尚未包含在已发布的 v0.4.2 wheel 中。
+
 使用 OKX 或 Bitget 的公开行情时，安装同版本的 CCXT 可选依赖。wheel 包含匹配的 Rust CLI，使用当前 Python 环境下载行情、运行回测并生成 HTML 报告。
 
 ```bash
