@@ -264,6 +264,7 @@ class BuiltinStrategyRecipe:
     name: str
     family: str
     description: str
+    # `None` means a v1 server omitted this classification; never infer it from the strategy name.
     market_scope: str | None
     market_suitability: tuple[str, ...]
     required_inputs: tuple[str, ...]
@@ -476,6 +477,7 @@ def _parse_builtin_strategy_recipes(value: Any) -> tuple[BuiltinStrategyRecipe, 
                 family=family,
                 description=description,
                 market_scope=market_scope,
+                # Empty v1 tuples mean the server did not provide these facts.
                 market_suitability=(
                     text_tuple(entry, "market_suitability", label)
                     if schema_version == 2
