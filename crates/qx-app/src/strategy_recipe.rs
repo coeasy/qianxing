@@ -13,11 +13,11 @@ pub const BUILTIN_STRATEGY_RECIPE_SCHEMA_VERSION: u32 = 2;
 pub struct StrategyRecipeParameter {
     pub name: String,
     pub config_key: Option<String>,
-    pub default_value: i64,
+    pub default_value: i128,
     /// Lowest accepted value for configurable signal knobs; `None` means fixed by the kernel.
-    pub minimum_inclusive: Option<i64>,
+    pub minimum_inclusive: Option<i128>,
     /// Highest accepted value where the strategy contract defines an explicit ceiling.
-    pub maximum_inclusive: Option<i64>,
+    pub maximum_inclusive: Option<i128>,
     /// Name of an exclusive relational upper bound, when enforced by the kernel.
     pub exclusive_less_than: Option<String>,
     pub unit: String,
@@ -188,15 +188,9 @@ fn signal_parameters(kind: BuiltinStrategyKind) -> Vec<StrategyRecipeParameter> 
             StrategyRecipeParameter {
                 name: knob.field().to_string(),
                 config_key: Some(knob.config_key().to_string()),
-                default_value: i64::try_from(knob.default_value())
-                    .expect("built-in signal defaults fit recipe i64"),
-                minimum_inclusive: Some(
-                    i64::try_from(knob.minimum_value())
-                        .expect("built-in signal minimums fit recipe i64"),
-                ),
-                maximum_inclusive: knob.maximum_value().map(|value| {
-                    i64::try_from(value).expect("built-in signal maximums fit recipe i64")
-                }),
+                default_value: knob.default_value(),
+                minimum_inclusive: Some(knob.minimum_value()),
+                maximum_inclusive: knob.maximum_value(),
                 exclusive_less_than: knob.exclusive_less_than().map(str::to_string),
                 unit: knob.unit().into(),
                 configurable: true,
@@ -242,15 +236,9 @@ mod tests {
             } else {
                 assert_eq!(recipe.signal_parameters.len(), kind.signal_knobs().len());
                 for (parameter, knob) in recipe.signal_parameters.iter().zip(kind.signal_knobs()) {
-                    assert_eq!(parameter.default_value, knob.default_value() as i64);
-                    assert_eq!(
-                        parameter.minimum_inclusive,
-                        Some(knob.minimum_value() as i64)
-                    );
-                    assert_eq!(
-                        parameter.maximum_inclusive,
-                        knob.maximum_value().map(|value| value as i64)
-                    );
+                    assert_eq!(parameter.default_value, knob.default_value());
+                    assert_eq!(parameter.minimum_inclusive, Some(knob.minimum_value()));
+                    assert_eq!(parameter.maximum_inclusive, knob.maximum_value());
                     assert_eq!(
                         parameter.exclusive_less_than.as_deref(),
                         knob.exclusive_less_than()
