@@ -33,6 +33,9 @@ CLI 还提供按角色分流的五步指南：`qx-cli guide researcher`、`qx-cl
 `cargo run --manifest-path examples/rust-sdk-quickstart/Cargo.toml --locked --release`。
 它作为独立 Cargo 消费者从 crates.io 使用 `qx-sdk 0.4.2`，校验示例数据、运行回测并复核产物；
 随后可把 `Cargo.toml` 依赖和 `src/main.rs` 调用复制进自己的工程。示例使用教学 K 线，输出写入当前目录下的 `runs/`。
+Python SDK 也提供独立消费者样例：[examples/python-sdk-quickstart](../examples/python-sdk-quickstart/README.md)。在该目录执行
+`python -m pip install -r requirements.txt` 和 `python main.py`，即可用已安装 wheel 跑完数据校验、回测预检、SMA 回测与产物复核；
+它不需要 Rust CLI 或交易所凭据，示例 K 线仅用于教学。多平台 wheel CI 会在仓库目录之外执行同一入口。
 远程 HTTP 适配器 `qx-sdk-http` 仍是源码工作区组件，尚未发布到 crates.io，需按其独立说明接入。
 
 ---
