@@ -79,8 +79,10 @@ def write_ashare_frame(path: Path, bars: int = 60) -> None:
     )
 
 
-def exercise_installed_quickstart() -> dict[str, object]:
-    """Run the installed console script through a complete offline report flow."""
+def run_installed_qianxing_quickstart(
+    arguments: list[str], *, working: Path, label: str
+) -> tuple[dict[str, object], float]:
+    """Run an installed wheel quickstart and require its machine-readable result."""
     command = shutil.which("qianxing")
     if command is None:
         raise AssertionError("installed qianxing console entry point is missing from PATH")
@@ -88,32 +90,42 @@ def exercise_installed_quickstart() -> dict[str, object]:
     environment = os.environ.copy()
     environment.pop("QX_DEPLOY_DIR", None)
     environment["QX_PYTHON"] = sys.executable
+    started = time.perf_counter()
+    process = subprocess.run(
+        [command, *arguments],
+        cwd=working,
+        env=environment,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+        check=False,
+    )
+    elapsed_seconds = time.perf_counter() - started
+    if process.returncode != 0:
+        raise AssertionError(
+            f"{label} failed (exit {process.returncode})\n"
+            f"stdout:\n{process.stdout}\nstderr:\n{process.stderr}"
+        )
+    try:
+        result = json.loads(process.stdout)
+    except json.JSONDecodeError as error:
+        raise AssertionError(f"{label} must emit one JSON result: {process.stdout!r}") from error
+    if not isinstance(result, dict):
+        raise AssertionError(f"{label} result must be a JSON object: {result!r}")
+    return result, elapsed_seconds
+
+
+def exercise_installed_quickstart() -> dict[str, object]:
+    """Run the installed console script through a complete offline report flow."""
     with tempfile.TemporaryDirectory(prefix="qianxing-wheel-first-run-") as temporary:
         working = Path(temporary).resolve()
         project = working / "sample-project"
-        started = time.perf_counter()
-        process = subprocess.run(
-            [command, "quickstart", str(project), "--rows", "80", "--format", "html"],
-            cwd=working,
-            env=environment,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=120,
-            check=False,
+        result, elapsed_seconds = run_installed_qianxing_quickstart(
+            ["quickstart", str(project), "--rows", "80", "--format", "html"],
+            working=working,
+            label="installed qianxing quickstart",
         )
-        elapsed_seconds = time.perf_counter() - started
-        if process.returncode != 0:
-            raise AssertionError(
-                "installed qianxing quickstart failed "
-                f"(exit {process.returncode})\nstdout:\n{process.stdout}\nstderr:\n{process.stderr}"
-            )
-        try:
-            result = json.loads(process.stdout)
-        except json.JSONDecodeError as error:
-            raise AssertionError(
-                f"installed qianxing quickstart must emit one JSON result: {process.stdout!r}"
-            ) from error
 
         assert result["status"] == "succeeded", result
         assert result["project_root"] == str(project), result["project_root"]
@@ -149,40 +161,14 @@ def exercise_installed_quickstart() -> dict[str, object]:
 
 def exercise_installed_builtin_quickstart() -> dict[str, object]:
     """Run the wheel's built-in strategy path with the actual bundled Rust CLI."""
-    command = shutil.which("qianxing")
-    if command is None:
-        raise AssertionError("installed qianxing console entry point is missing from PATH")
-
-    environment = os.environ.copy()
-    environment.pop("QX_DEPLOY_DIR", None)
-    environment["QX_PYTHON"] = sys.executable
     with tempfile.TemporaryDirectory(prefix="qianxing-wheel-builtin-first-run-") as temporary:
         working = Path(temporary).resolve()
         project = working / "builtin-project"
-        started = time.perf_counter()
-        process = subprocess.run(
-            [command, "quickstart", str(project), "--profile", "builtin", "--strategy", "macd"],
-            cwd=working,
-            env=environment,
-            capture_output=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=120,
-            check=False,
+        result, elapsed_seconds = run_installed_qianxing_quickstart(
+            ["quickstart", str(project), "--profile", "builtin", "--strategy", "macd"],
+            working=working,
+            label="installed qianxing built-in quickstart",
         )
-        elapsed_seconds = time.perf_counter() - started
-        if process.returncode != 0:
-            raise AssertionError(
-                "installed qianxing built-in quickstart failed "
-                f"(exit {process.returncode})\nstdout:\n{process.stdout}\nstderr:\n{process.stderr}"
-            )
-        try:
-            result = json.loads(process.stdout)
-        except json.JSONDecodeError as error:
-            raise AssertionError(
-                "installed qianxing built-in quickstart must emit one JSON result: "
-                f"{process.stdout!r}"
-            ) from error
 
         assert result["status"] == "succeeded", result
         assert result["profile"] == "builtin", result
