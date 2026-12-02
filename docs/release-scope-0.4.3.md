@@ -20,6 +20,10 @@
 
 PR [#104](https://github.com/coeasy/qianxing/pull/104) 至 [#109](https://github.com/coeasy/qianxing/pull/109) 及代码 PR [#111](https://github.com/coeasy/qianxing/pull/111) 已合并到 `main`；本记录以 PR #111 合并提交 `5b6c5f7be6342b3e93f91b811336598dbf11188e` 为代码基线，PR #110 是本次审计文档更新。PR #108 CI [run #46686502933](https://github.com/coeasy/qianxing/actions/runs/46686502933) 的 43/43 检查通过，OKX、Bitget、Binance Spot 公共行情验收 [run #46686503671](https://github.com/coeasy/qianxing/actions/runs/46686503671) 的 3/3 检查通过。PR #109 本地 Console 合同检查 35/35 通过、公共行情验收 [run #46699150604](https://github.com/coeasy/qianxing/actions/runs/46699150604) 成功；其 main CI [run #46705162258](https://github.com/coeasy/qianxing/actions/runs/46705162258) 为 37/39 项成功、无代码失败，macOS Python 3.11 和 3.13 消费检查因未获 runner 而取消。PR #111 CI [run #46710598959](https://github.com/coeasy/qianxing/actions/runs/46710598959) 最终为 38/39 项成功；唯一未完成项是 macOS Python 3.12 wheel 消费检查，两次重跑均排队 15 分钟后在零步骤处取消，runner 未分配。其余 macOS wheel 构建及 Python 版本、Windows/Linux wheel 消费、Rust 与 Paper 合同均通过；性能门禁第一次报告 64 条 Ledger 微基准的单项波动，同机配对复测通过且未发现超阈回归。PR #111 合并后主线 CI [run #46731658303](https://github.com/coeasy/qianxing/actions/runs/46731658303) 已启动，记录时尚未结束。Binance testnet 凭据型步骤因未配置凭据而跳过，不计作 testnet 通过。
 
+### 2026-12-02 · Python SDK 独立消费者验收
+
+PR [#113](https://github.com/coeasy/qianxing/pull/113) 已合入 `main`，提交 `c611190f1f36c3d99ef01b7a88390b6d44e0bc20`。新增的独立 Python SDK quickstart 只使用已安装的 `qianxing` wheel 和随示例提供的 70 根教学 Bar；从源码树外完成数据校验、回测预检、SMA 回测及产物复核。CI [run #46862388551](https://github.com/coeasy/qianxing/actions/runs/46862388551) 39/39 全通过，Python 3.10–3.13 与 Windows/macOS/Linux 组合的 quickstart 均通过；公共行情验收 [run #46862388586](https://github.com/coeasy/qianxing/actions/runs/46862388586) 4/4 通过。该样例不访问交易所、不代表真实历史行情。此更新仍未创建 v0.4.3 tag 或发布安装包；当前正式版仍为 v0.4.2。
+
 这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读、crates.io clean consumer 和授权 testnet 验收仍需在相应发行/凭据条件具备后完成。
 
 ## 必须通过的候选验收
