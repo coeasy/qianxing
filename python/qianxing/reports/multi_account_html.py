@@ -195,12 +195,17 @@ def _render_verified_report(report: Mapping[str, Any]) -> str:
         status = account.get("status")
         child = _mapping(account.get("report"))
         child_summary = _mapping(child.get("summary"))
+        search_text = " ".join(
+            str(value)
+            for value in (account_id, account.get("run_id"), child.get("instrument"))
+            if value is not None
+        )
         options.append(
             f'<option value="{index}">{_escape(account_id)} · {_escape(status)}</option>'
         )
         rows.append(
             f'<tr data-index="{index}" data-status="{_escape(status)}" '
-            f'data-search="{_escape(f"{account_id} {account.get("run_id") or ""} {child.get("instrument") or ""}")}">'
+            f'data-search="{_escape(search_text)}">'
             f'<td><button type="button" class="account-select" data-index="{index}">{_escape(account_id)}</button></td>'
             f'<td>{_escape(status)}</td><td><code>{_escape(account.get("run_id"))}</code></td>'
             f'<td>{_escape(child.get("instrument"))}</td><td>{_escape(_child_metric(account, "return_bps"))}</td>'
