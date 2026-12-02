@@ -358,9 +358,9 @@ fn generated_strategy_readme_explains_parameter_bounds_and_fixed_windows() {
     for (strategy, expected) in [
         (
             "sma_cross",
-            "`fast_window` ≥ 1 根 Bar，且 < `slow_window`（默认 5 根 Bar）",
+            "`builtin_fast_window` 下界 ≥ 1；且 < `slow_window`（默认 5 bars）",
         ),
-        ("macd", "MACD 固定 fast/slow/signal 窗口为 12/26/9 根 Bar"),
+        ("macd", "`fast_period` 固定为 12 bars（不可配置）"),
     ] {
         let root = temp_case_dir(&format!("strategy-parameter-guidance-{strategy}"));
         let runtime = root.join("runtime.json").to_string_lossy().into_owned();
