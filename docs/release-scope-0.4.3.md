@@ -6,7 +6,7 @@
 
 ## 候选功能
 
-- **更短的首跑路径：** Rust CLI 和 Python wheel 支持本地 Paper 首跑与版本化机器结果合同；内置策略目录和 `strategy init` 支持 JSON 输出及信号参数配置；机器目录与生成的 README 均暴露内核同源的默认值、最低有效值、单位和参数关系，并公布 MACD 固定窗口；`init --profile multi-venue` 复用生成的双腿 BarFrame 与市场规格输出可运行的 `multi-builtin` 命令；策略目录和生成的 README 共用研究范围与限制说明。
+- **更短的首跑路径：** Rust CLI 和 Python wheel 支持本地 Paper 首跑与版本化机器结果合同；Python `qianxing strategy` 可调用与 wheel 严格同版本的内置 Rust 策略目录、模板生成和回测；Python `quickstart --profile builtin` 一条命令生成内置策略离线回测、HTML 报告和 EvidenceBundle；策略目录和 `strategy init` 支持 JSON 输出及信号参数配置；机器目录与生成的 README 均暴露内核同源的默认值、最低有效值、单位和参数关系，并公布 MACD 固定窗口；`init --profile multi-venue` 复用生成的双腿 BarFrame 与市场规格输出可运行的 `multi-builtin` 命令；策略目录和生成的 README 共用研究范围与限制说明。
 - **多交易所策略首跑：** Rust CLI 与 Python wheel 的 `quickstart --profile multi-venue` 一条命令完成离线双腿套利回测、组合报告和 EvidenceBundle 校验；Python 端复核运行结果身份、报告/证据文件边界与离线状态。组合摘要使用双腿合并权益曲线并保留来源明细。
 - **更快的集成：** Rust SDK README quickstart 纳入编译验收；Python 运行结果通过结构化合同传递，不再解析人类日志；Console 支持教学样例首跑和显式生成公开行情 Provider 配置。
 - **研究结果更易复核：** Tick/OrderBook 策略搜索可生成 HTML 报告；排名、权益曲线和时间戳从已验证的深度运行产物读取，报告保留排名依据，不会把不匹配的 CSV 列误当成时间戳。
@@ -23,6 +23,10 @@ PR [#104](https://github.com/coeasy/qianxing/pull/104) 至 [#109](https://github
 ### 2026-12-02 · Python SDK 独立消费者验收
 
 PR [#113](https://github.com/coeasy/qianxing/pull/113) 已合入 `main`，提交 `c611190f1f36c3d99ef01b7a88390b6d44e0bc20`。新增的独立 Python SDK quickstart 只使用已安装的 `qianxing` wheel 和随示例提供的 70 根教学 Bar；从源码树外完成数据校验、回测预检、SMA 回测及产物复核。CI [run #46862388551](https://github.com/coeasy/qianxing/actions/runs/46862388551) 39/39 全通过，Python 3.10–3.13 与 Windows/macOS/Linux 组合的 quickstart 均通过；公共行情验收 [run #46862388586](https://github.com/coeasy/qianxing/actions/runs/46862388586) 4/4 通过。该样例不访问交易所、不代表真实历史行情。此更新仍未创建 v0.4.3 tag 或发布安装包；当前正式版仍为 v0.4.2。
+
+### 2026-12-02 · Python 内置策略首跑与命令集成
+
+Python wheel 的 `qianxing strategy list/init/backtest` 复用 wheel 内的同版本 `qx-cli`，版本、平台或 schema 不匹配时失败关闭；`qianxing quickstart --profile builtin --strategy macd` 一条命令完成本地样例回测、HTML 报告和 EvidenceBundle 校验。快速首跑默认 MACD，可显式改用其他单标的内置策略；返回结构化运行身份、数据来源和报告路径。新增 6 项策略命令桥接测试、3 项 built-in quickstart 测试；`test_project_runs.py` 71 项全过（2 项因 Windows 符号链接权限跳过）。本次改进尚无对应 hosted CI 检查记录，不以本地用例代替跨平台 wheel 验收；仍未创建 v0.4.3 tag 或发布安装包。
 
 这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读、crates.io clean consumer 和授权 testnet 验收仍需在相应发行/凭据条件具备后完成。
 

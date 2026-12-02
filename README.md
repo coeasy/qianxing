@@ -39,6 +39,14 @@ qianxing strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 
 Python 入口显式使用 wheel 内 `qx-cli`，并先核对其准确版本、平台和 schema 身份；缺失或不匹配时停止并给出诊断，不会改用 PATH 上的另一个版本。此入口属于 v0.4.3 候选改进，尚未包含在已发布的 v0.4.2 wheel 中。
 
+Python CLI 还可用单条命令从内置策略开始完成离线回测、HTML 图表与证据包：
+
+```bash
+qianxing quickstart ./macd-demo --profile builtin --strategy macd
+```
+
+该 profile 默认使用 MACD 和内置样例行情，不连接交易所、不读取凭据、不下单；自定义 Python 策略仍使用默认的 `sample` profile。此能力同属 v0.4.3 候选。
+
 使用 OKX 或 Bitget 的公开行情时，安装同版本的 CCXT 可选依赖。wheel 包含匹配的 Rust CLI，使用当前 Python 环境下载行情、运行回测并生成 HTML 报告。
 
 ```bash

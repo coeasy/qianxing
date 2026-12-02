@@ -213,6 +213,16 @@ qianxing quickstart ./demo-formats --format html,xlsx,json --report-output repor
 
 Python sample quickstart 会额外生成并离线核验 `run_evidence.bundle_path` 指向的 EvidenceBundle；校验输入身份和已登记文件摘要，不自动重跑策略。分步项目报告可用 `qianxing project report ./demo RUN_ID --evidence` 生成并核验同类证据。
 
+#### 一条命令运行内置策略
+
+若想先体验 Rust 内置策略，不必先生成配置再手动运行：
+
+```bash
+qianxing quickstart ./macd-demo --profile builtin --strategy macd
+```
+
+该命令会用内置样例行情运行指定单标的策略，生成 HTML 图表和可核验的 EvidenceBundle；不联网取行情、不读取账户凭据、不提交订单。`--strategy` 可换成策略目录中的其他单标的策略，双腿策略请使用 `multi-venue` profile。默认 Python `sample` profile 则生成可编辑的 Python 策略项目。此 `builtin` profile 属于 v0.4.3 候选改进，未包含在已发布的 v0.4.2 wheel 中。
+
 #### 直接使用 Rust 内置策略
 
 包含此改进的 Python wheel 将内置策略目录、模板生成和回测命令统一挂在 `qianxing strategy` 下，复用 wheel 内与 Python 扩展版本、平台和 schema 相符的 `qx-cli`：
