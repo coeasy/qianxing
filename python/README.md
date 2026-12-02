@@ -106,6 +106,8 @@ outcome = run_depth_backtest(spec)
 
 ## Example
 
+For a complete standalone consumer project that installs the wheel and runs dataset validation, backtest preflight, a backtest, and artifact verification, see the [Python SDK quickstart](../examples/python-sdk-quickstart/README.md). It includes illustrative sample bars and is executed by the multi-platform wheel CI.
+
 Query the built-in catalog from Rust, then select a single-instrument strategy without maintaining a second Python list. The catalog marks strategies that require a reference leg so callers can route those to a multi-leg workflow instead of a single-Bar run:
 
 ```python
