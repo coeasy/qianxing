@@ -124,9 +124,51 @@ def _child_metric(account: Mapping[str, Any], key: str, fallback: Any = None) ->
     return summary.get(key, fallback)
 
 
+def _client_projection(accounts: list[Mapping[str, Any]]) -> dict[str, Any]:
+    """Keep paths, raw error documents and unused verification metadata out of HTML."""
+    projected: list[dict[str, Any]] = []
+    equity_keys = ("ts", "equity_raw", "equity_exact")
+    fill_keys = ("ts", "order_id", "strategy_id", "qty_raw", "price_raw", "fee_raw")
+    for account in accounts:
+        child = _mapping(account.get("report"))
+        equity = _mapping(child.get("equity"))
+        fills = _mapping(child.get("fills"))
+        if account.get("status") == "succeeded":
+            report_view: dict[str, Any] | None = {
+                "instrument": child.get("instrument"),
+                "equity": {
+                    "total": equity.get("total"),
+                    "truncated": equity.get("truncated"),
+                    "rows": [
+                        {key: row[key] for key in equity_keys if key in row}
+                        for row in equity.get("rows", [])
+                    ],
+                },
+                "fills": {
+                    "total": fills.get("total"),
+                    "truncated": fills.get("truncated"),
+                    "rows": [
+                        {key: row[key] for key in fill_keys if key in row}
+                        for row in fills.get("rows", [])
+                    ],
+                },
+            }
+        else:
+            report_view = None
+        projected.append(
+            {
+                "account_id": account.get("account_id"),
+                "status": account.get("status"),
+                "run_id": account.get("run_id"),
+                "report": report_view,
+            }
+        )
+    return {"accounts": projected}
+
+
 def _render_verified_report(report: Mapping[str, Any]) -> str:
     summary, accounts = _validate_report(report)
-    payload = _inline_json(report)
+    payload = _inline_json(_client_projection(accounts))
     if len(payload.encode("utf-8")) > MAX_INLINE_REPORT_BYTES:
         raise ValueError(
             f"multi-account report exceeds the {MAX_INLINE_REPORT_BYTES}-byte HTML payload bound"
