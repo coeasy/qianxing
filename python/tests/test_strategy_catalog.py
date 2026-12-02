@@ -80,9 +80,24 @@ class StrategyCatalogTest(unittest.TestCase):
         self.assertEqual({recipe.name for recipe in recipes}, {item.name for item in list_builtin_strategies()})
         for recipe in recipes:
             self.assertTrue(recipe.id.endswith(".v1"))
+            self.assertIn(
+                recipe.market_scope,
+                {"single_instrument_ohlcv", "aligned_two_instrument_ohlcv"},
+            )
+            self.assertTrue(recipe.market_suitability)
             self.assertTrue(recipe.cost_inputs)
+            self.assertTrue(recipe.fee_slippage_assumptions)
             self.assertTrue(recipe.risk_notes)
             self.assertTrue(recipe.validation_notes)
+            self.assertTrue(recipe.live_use_restrictions)
+            for parameter in recipe.signal_parameters:
+                if parameter.configurable:
+                    self.assertIsNotNone(parameter.minimum_inclusive)
+                    self.assertLessEqual(parameter.minimum_inclusive, parameter.default_value)
+                else:
+                    self.assertIsNone(parameter.minimum_inclusive)
+                    self.assertIsNone(parameter.maximum_inclusive)
+                    self.assertIsNone(parameter.exclusive_less_than)
         macd = next(recipe for recipe in recipes if recipe.name == "macd")
         self.assertEqual(
             [(item.name, item.default_value, item.configurable) for item in macd.signal_parameters],
@@ -91,6 +106,7 @@ class StrategyCatalogTest(unittest.TestCase):
         pairs = next(recipe for recipe in recipes if recipe.name == "pairs_arbitrage")
         self.assertEqual(pairs.required_inputs, ("primary_bar_series", "reference_bar_series"))
         self.assertTrue(any("funding" in item for item in pairs.cost_inputs))
+        self.assertEqual(pairs.market_scope, "aligned_two_instrument_ohlcv")
 
     def test_selecting_catalog_entry_runs_and_verifies_shared_rust_backtest(self) -> None:
         selected = next(

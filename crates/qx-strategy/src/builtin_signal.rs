@@ -73,6 +73,15 @@ impl BuiltinSignalKnob {
         }
     }
 
+    /// Explicit inclusive upper bound, when the strategy contract defines one.
+    ///
+    /// Signal knobs currently have no standalone numeric ceiling; relational limits such as
+    /// `fast_window < slow_window` are exposed separately. This avoids inventing a maximum that
+    /// the runtime does not enforce.
+    pub const fn maximum_value(self) -> Option<i128> {
+        None
+    }
+
     /// Unit exposed to strategy catalog consumers.
     pub const fn unit(self) -> &'static str {
         match self {

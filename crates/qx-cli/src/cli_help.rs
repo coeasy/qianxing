@@ -410,6 +410,7 @@ pub(crate) fn builtin_strategy_catalog_document() -> serde_json::Value {
                     "config_key": knob.config_key(),
                     "default": knob.default_value(),
                     "minimum_inclusive": knob.minimum_value(),
+                    "maximum_inclusive": knob.maximum_value(),
                     "unit": knob.unit(),
                     "exclusive_less_than": knob.exclusive_less_than(),
                 })).collect::<Vec<_>>(),

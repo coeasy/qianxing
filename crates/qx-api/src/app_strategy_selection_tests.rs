@@ -37,7 +37,7 @@ fn http_strategy_recipes_are_versioned_and_expose_actionable_defaults_and_guards
         ApiService::new(ApiState::default()).handle("GET", "/app/strategy-recipes", "", 0);
     assert_eq!(response.status, 200, "{}", response.body);
     let catalog: Value = serde_json::from_str(&response.body).unwrap();
-    assert_eq!(catalog["schema_version"], 1);
+    assert_eq!(catalog["schema_version"], 2);
     let recipes = catalog["recipes"].as_array().unwrap();
     assert_eq!(recipes.len(), 17);
     let macd = recipes
@@ -46,6 +46,30 @@ fn http_strategy_recipes_are_versioned_and_expose_actionable_defaults_and_guards
         .unwrap();
     assert_eq!(macd["signal_parameters"][0]["default_value"], 12);
     assert_eq!(macd["signal_parameters"][0]["configurable"], false);
+    assert_eq!(
+        macd["signal_parameters"][0]["minimum_inclusive"],
+        Value::Null
+    );
+    assert_eq!(macd["market_scope"], "single_instrument_ohlcv");
+    assert!(!macd["market_suitability"].as_array().unwrap().is_empty());
+    assert!(!macd["fee_slippage_assumptions"]
+        .as_array()
+        .unwrap()
+        .is_empty());
+    assert!(!macd["live_use_restrictions"].as_array().unwrap().is_empty());
+    let sma = recipes
+        .iter()
+        .find(|recipe| recipe["name"] == "sma_cross")
+        .unwrap();
+    assert_eq!(sma["signal_parameters"][0]["minimum_inclusive"], 1);
+    assert_eq!(
+        sma["signal_parameters"][0]["maximum_inclusive"],
+        Value::Null
+    );
+    assert_eq!(
+        sma["signal_parameters"][0]["exclusive_less_than"],
+        "slow_window"
+    );
     let pairs = recipes
         .iter()
         .find(|recipe| recipe["name"] == "pairs_arbitrage")

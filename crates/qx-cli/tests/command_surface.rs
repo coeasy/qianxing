@@ -457,6 +457,7 @@ fn builtin_strategy_catalog_json_is_versioned_and_shared_by_both_routes() {
                     "config_key": "builtin_fast_window",
                     "default": 5,
                     "minimum_inclusive": 1,
+                    "maximum_inclusive": null,
                     "unit": "bars",
                     "exclusive_less_than": "slow_window"
                 },
@@ -465,6 +466,7 @@ fn builtin_strategy_catalog_json_is_versioned_and_shared_by_both_routes() {
                     "config_key": "builtin_slow_window",
                     "default": 20,
                     "minimum_inclusive": 1,
+                    "maximum_inclusive": null,
                     "unit": "bars",
                     "exclusive_less_than": null
                 }
@@ -492,6 +494,7 @@ fn builtin_strategy_catalog_json_is_versioned_and_shared_by_both_routes() {
                 "config_key": "builtin_period",
                 "default": 14,
                 "minimum_inclusive": 2,
+                "maximum_inclusive": null,
                 "unit": "bars",
                 "exclusive_less_than": null
             })
@@ -503,6 +506,7 @@ fn builtin_strategy_catalog_json_is_versioned_and_shared_by_both_routes() {
                 "config_key": "builtin_threshold_bps",
                 "default": 100,
                 "minimum_inclusive": 0,
+                "maximum_inclusive": null,
                 "unit": "bps",
                 "exclusive_less_than": null
             })

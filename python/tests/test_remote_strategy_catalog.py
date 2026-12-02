@@ -199,24 +199,31 @@ class RemoteStrategyCatalogTest(unittest.TestCase):
 
     def test_remote_recipe_catalog_parses_versioned_defaults_and_risk_notes(self) -> None:
         payload = {
-            "schema_version": 1,
+            "schema_version": 2,
             "recipes": [{
                 "id": "builtin.macd.v1",
                 "name": "macd",
                 "family": "trend",
                 "description": "MACD 趋势与动量",
+                "market_scope": "single_instrument_ohlcv",
+                "market_suitability": ["OHLCV only"],
                 "required_inputs": ["bar_series"],
                 "signal_parameters": [{
                     "name": "fast_period",
                     "config_key": None,
                     "default_value": 12,
+                    "minimum_inclusive": None,
+                    "maximum_inclusive": None,
+                    "exclusive_less_than": None,
                     "unit": "bars",
                     "configurable": False,
                     "description": "固定周期",
                 }],
                 "cost_inputs": ["maker/taker fee schedule"],
+                "fee_slippage_assumptions": ["no universal rates"],
                 "risk_notes": ["no live authorization"],
                 "validation_notes": ["run OOS validation"],
+                "live_use_restrictions": ["no live use without acceptance"],
             }],
         }
         client = AppClient("https://localhost")
@@ -231,33 +238,48 @@ class RemoteStrategyCatalogTest(unittest.TestCase):
                 name="macd",
                 family="trend",
                 description="MACD 趋势与动量",
+                market_scope="single_instrument_ohlcv",
+                market_suitability=("OHLCV only",),
                 required_inputs=("bar_series",),
                 signal_parameters=(StrategyRecipeParameter(
                     name="fast_period", config_key=None, default_value=12,
+                    minimum_inclusive=None, maximum_inclusive=None,
+                    exclusive_less_than=None,
                     unit="bars", configurable=False, description="固定周期",
                 ),),
                 cost_inputs=("maker/taker fee schedule",),
+                fee_slippage_assumptions=("no universal rates",),
                 risk_notes=("no live authorization",),
                 validation_notes=("run OOS validation",),
+                live_use_restrictions=("no live use without acceptance",),
             ),),
         )
 
     def test_remote_recipe_catalog_rejects_malformed_version_or_parameter(self) -> None:
         valid = {
             "id": "builtin.ema_cross.v1", "name": "ema_cross", "family": "trend",
-            "description": "EMA", "required_inputs": ["bar_series"],
+            "description": "EMA", "market_scope": "single_instrument_ohlcv",
+            "market_suitability": ["OHLCV only"], "required_inputs": ["bar_series"],
             "signal_parameters": [{
                 "name": "fast_window", "config_key": "builtin_fast_window",
-                "default_value": 5, "unit": "bars", "configurable": True,
+                "default_value": 5, "minimum_inclusive": 1,
+                "maximum_inclusive": None,
+                "exclusive_less_than": "slow_window", "unit": "bars", "configurable": True,
                 "description": "fast window",
             }],
-            "cost_inputs": ["fees"], "risk_notes": ["cap exposure"],
-            "validation_notes": ["validate OOS"],
+            "cost_inputs": ["fees"], "fee_slippage_assumptions": ["explicit costs"],
+            "risk_notes": ["cap exposure"], "validation_notes": ["validate OOS"],
+            "live_use_restrictions": ["no live use"],
         }
         malformed = (
-            {"schema_version": 2, "recipes": [valid]},
-            {"schema_version": 1, "recipes": [{**valid, "family": "unknown"}]},
-            {"schema_version": 1, "recipes": [{**valid, "signal_parameters": [{**valid["signal_parameters"][0], "configurable": False}]}]},
+            {"schema_version": 1, "recipes": [valid]},
+            {"schema_version": 3, "recipes": [valid]},
+            {"schema_version": 2, "recipes": [{**valid, "family": "unknown"}]},
+            {"schema_version": 2, "recipes": [{**valid, "market_scope": "unknown"}]},
+            {"schema_version": 2, "recipes": [{**valid, "signal_parameters": [{**valid["signal_parameters"][0], "minimum_inclusive": 6}]}]},
+            {"schema_version": 2, "recipes": [{**valid, "signal_parameters": [{**valid["signal_parameters"][0], "maximum_inclusive": 4}]}]},
+            {"schema_version": 2, "recipes": [{**valid, "signal_parameters": [{**valid["signal_parameters"][0], "exclusive_less_than": "missing_window"}]}]},
+            {"schema_version": 2, "recipes": [{**valid, "signal_parameters": [{**valid["signal_parameters"][0], "configurable": False}]}]},
         )
         client = AppClient("https://localhost")
         for payload in malformed:

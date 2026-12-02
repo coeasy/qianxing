@@ -14,8 +14,9 @@
 
 use std::path::Path;
 
+use qx_app::builtin_strategy_recipe_catalog;
 use qx_runtime::RuntimeConfig;
-use qx_strategy::builtin_signal::{BuiltinSignalKnob, MACD_WINDOWS};
+use qx_strategy::builtin_signal::BuiltinSignalKnob;
 use qx_strategy::{BuiltinStrategy, BuiltinStrategyKind};
 
 use crate::cli_args;
@@ -315,6 +316,10 @@ pub(crate) fn init_readme(
 
 fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<String> {
     let kind = BuiltinStrategyKind::parse(name).ok()?;
+    let recipe = builtin_strategy_recipe_catalog()
+        .recipes
+        .into_iter()
+        .find(|recipe| recipe.name == kind.name())?;
     let instrument = runtime
         .strategy
         .instrument
@@ -328,9 +333,14 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
         .minimum_history_bars();
 
     let parameters = if kind.signal_knobs().is_empty() {
+        let fixed = recipe
+            .signal_parameters
+            .iter()
+            .map(|parameter| format!("{}={}", parameter.name, parameter.default_value))
+            .collect::<Vec<_>>()
+            .join(" / ");
         format!(
-            "信号参数：MACD 使用内核固定窗口 {}/{}/{}；`builtin_fast_window`、`builtin_slow_window`、`builtin_period`、`builtin_threshold_bps` 均不参与该策略。",
-            MACD_WINDOWS.0, MACD_WINDOWS.1, MACD_WINDOWS.2
+            "信号参数：内核固定为 {fixed}；`builtin_fast_window`、`builtin_slow_window`、`builtin_period`、`builtin_threshold_bps` 均不参与该策略。"
         )
     } else {
         let values = kind
@@ -348,37 +358,40 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
             .join(", ");
         format!("生效信号参数：{values}。未列出的 `builtin_*` 信号项不参与本策略。")
     };
-    let parameter_constraints = if kind.signal_knobs().is_empty() {
-        format!(
-            "MACD 固定 fast/slow/signal 窗口为 {}/{}/{} 根 Bar；内置信号旋钮不可修改这些窗口。",
-            MACD_WINDOWS.0, MACD_WINDOWS.1, MACD_WINDOWS.2
-        )
-    } else {
-        kind.signal_knobs()
-            .iter()
-            .map(|knob| {
-                let unit = match knob.unit() {
-                    "bars" => " 根 Bar",
-                    "bps" => " bps",
-                    _ => "",
-                };
-                let relation = knob
-                    .exclusive_less_than()
-                    .map(|other| format!("，且 < `{other}`"))
-                    .unwrap_or_default();
+    let parameter_constraints = recipe
+        .signal_parameters
+        .iter()
+        .map(|parameter| {
+            if parameter.configurable {
+                let minimum = parameter
+                    .minimum_inclusive
+                    .map(|value| format!("下界 ≥ {value}"))
+                    .unwrap_or_else(|| "按内核校验".to_string());
+                let maximum = parameter
+                    .maximum_inclusive
+                    .map(|value| format!("上界 ≤ {value}"))
+                    .or_else(|| {
+                        parameter
+                            .exclusive_less_than
+                            .as_deref()
+                            .map(|other| format!("且 < `{other}`"))
+                    })
+                    .unwrap_or_else(|| "无显式上界".to_string());
                 format!(
-                    "`{}` ≥ {}{}{}（默认 {}{}）",
-                    knob.field(),
-                    knob.minimum_value(),
-                    unit,
-                    relation,
-                    knob.default_value(),
-                    unit
+                    "`{}` {minimum}；{maximum}（默认 {} {}）",
+                    parameter.config_key.as_deref().unwrap_or(&parameter.name),
+                    parameter.default_value,
+                    parameter.unit
                 )
-            })
-            .collect::<Vec<_>>()
-            .join("；")
-    };
+            } else {
+                format!(
+                    "`{}` 固定为 {} {}（不可配置）",
+                    parameter.name, parameter.default_value, parameter.unit
+                )
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("；");
     let data = runtime
         .strategy
         .bars_snapshot_path
@@ -398,7 +411,7 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
         .fill_model
         .as_deref()
         .unwrap_or("next_bar_open（引擎默认）");
-    let costs = runtime
+    let runtime_costs = runtime
         .strategy
         .cost_rules_path
         .as_deref()
@@ -406,6 +419,11 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
         .unwrap_or_else(|| {
             "成本来源：未配置 `strategy.cost_rules_path`，使用引擎默认费用规则；请在 RunManifest/摘要中核对实际费用。".into()
         });
+    let costs = format!(
+        "{runtime_costs}配方成本项：{}。{}",
+        recipe.cost_inputs.join("、"),
+        recipe.fee_slippage_assumptions.join("；")
+    );
     let risk = runtime
         .strategy
         .risk_rules
@@ -427,16 +445,16 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
         }
     };
     let guidance = kind.research_limitations().join("；");
-    let data_scope = if kind.needs_reference_leg() {
-        "需要两条时间对齐的 OHLCV BarFrame；跨腿经济关系与同步质量需自行核验。"
-    } else {
-        "需要单标的 OHLCV BarFrame；标的和市场规格必须与数据一致。"
-    };
+    let market_suitability = recipe.market_suitability.join("；");
+    let risk_guidance = recipe.risk_notes.join("；");
+    let validation_guidance = recipe.validation_notes.join("；");
+    let live_restrictions = recipe.live_use_restrictions.join("；");
 
     Some(format!(
-        "- 策略：**{}**（`{}`，类别 `{}`）。\n- 数据要求：{data_scope}\n- 预热：至少 **{warmup} 根 Bar** 后才可能产生首个信号；不足时不会提前交易。\n- {parameters}\n- 参数边界（不是收益建议）：{parameter_constraints}\n- {data}\n- {sizing}\n- 撮合模型：`{fill_model}`。OHLCV 回测不会重建盘口队列或深度。\n- {costs}\n- {risk}\n- 空头规则：{short_policy}。\n- 策略限制：{guidance}\n- 策略只产生目标信号；费用、仓位、风险和成交由运行配置与执行模型分别决定。回测结果受数据区间、参数、成本规则、撮合模型和风控配置影响；比较策略时先固定这些输入，并以 RunManifest、RunRecord 与成交明细为准。",
+        "- 策略：**{}**（`{}`，类别 `{}`）。\n- 数据范围：`{}`；市场适用性：{market_suitability}\n- 预热：至少 **{warmup} 根 Bar** 后才可能产生首个信号；不足时不会提前交易。\n- {parameters}\n- 参数边界（不是收益建议）：{parameter_constraints}\n- {data}\n- {sizing}\n- 撮合模型：`{fill_model}`。OHLCV 回测不会重建盘口队列或深度。\n- {costs}\n- {risk}\n- 风险说明：{risk_guidance}\n- 空头规则：{short_policy}。\n- 策略限制：{guidance}\n- 验证要求：{validation_guidance}\n- 禁止实盘条件：{live_restrictions}\n- 策略只产生目标信号；费用、仓位、风险和成交由运行配置与执行模型分别决定。回测结果受数据区间、参数、成本规则、撮合模型和风控配置影响；比较策略时先固定这些输入，并以 RunManifest、RunRecord 与成交明细为准。",
         kind.description(),
         kind.name(),
         kind.research_family(),
+        recipe.market_scope,
     ))
 }

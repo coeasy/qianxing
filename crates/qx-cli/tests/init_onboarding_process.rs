@@ -274,6 +274,26 @@ fn strategy_init_writes_a_self_contained_project() {
         !payload.contains("deploy/"),
         "generated config leaks deploy paths:\n{payload}"
     );
+    let readme = std::fs::read_to_string(root.join("README.qianxing.md"))
+        .expect("strategy init writes an onboarding README");
+    for required in [
+        "市场适用性",
+        "参数边界",
+        "无显式上界",
+        "兼容默认口径",
+        "风险说明",
+        "禁止实盘条件",
+        "不得晋级实盘",
+    ] {
+        assert!(
+            readme.contains(required),
+            "generated strategy README is missing {required}:\n{readme}"
+        );
+    }
+    assert!(
+        readme.contains("builtin_fast_window") && readme.contains("slow_window"),
+        "generated strategy README must expose the SMA relational parameter bounds:\n{readme}"
+    );
     let step = stdout
         .lines()
         .find(|line| line.starts_with("下一步："))
@@ -338,9 +358,9 @@ fn generated_strategy_readme_explains_parameter_bounds_and_fixed_windows() {
     for (strategy, expected) in [
         (
             "sma_cross",
-            "`fast_window` ≥ 1 根 Bar，且 < `slow_window`（默认 5 根 Bar）",
+            "`builtin_fast_window` 下界 ≥ 1；且 < `slow_window`（默认 5 bars）",
         ),
-        ("macd", "MACD 固定 fast/slow/signal 窗口为 12/26/9 根 Bar"),
+        ("macd", "`fast_period` 固定为 12 bars（不可配置）"),
     ] {
         let root = temp_case_dir(&format!("strategy-parameter-guidance-{strategy}"));
         let runtime = root.join("runtime.json").to_string_lossy().into_owned();
