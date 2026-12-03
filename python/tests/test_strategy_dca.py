@@ -93,7 +93,7 @@ class PeriodicQuoteDcaTests(unittest.TestCase):
         self.assertEqual(manifest["instrument_requirements"]["products"], ["spot"])
         self.assertIn("durable_checkpoint", manifest["required_capabilities"])
 
-    def test_runtime_worker_restart_restores_schedule_and_suppresses_replay(self):
+    def test_runtime_startup_ignores_history_and_restart_restores_schedule(self):
         scale = 10**9
 
         def request(prices: list[int], checkpoint=None):
@@ -121,32 +121,40 @@ class PeriodicQuoteDcaTests(unittest.TestCase):
             )
 
         first_adapter = BaseStrategyProcessAdapter(self.strategy())
-        first_request = request([100, 100])
+        first_request = request([100] * 10)
         first = first_adapter(first_request)
-        self.assertEqual(first["intents"][0]["qty_exact"], "0.25")
+        self.assertEqual(first["intents"], [])
+        self.assertEqual(first_adapter.strategy.snapshot_state()["bars_seen"], 1)
         first_checkpoint = first_adapter.strategy_checkpoint(first_request)
         first_adapter.commit()
 
         second_adapter = BaseStrategyProcessAdapter(self.strategy())
-        second_request = request([100, 100, 125], first_checkpoint)
+        second_request = request([100] * 10 + [125], first_checkpoint)
         second = second_adapter(second_request)
-        self.assertEqual(second["intents"], [])
+        self.assertEqual(second["intents"][0]["qty_exact"], "0.2")
         second_checkpoint = second_adapter.strategy_checkpoint(second_request)
         second_adapter.commit()
 
         third_adapter = BaseStrategyProcessAdapter(self.strategy())
-        third_request = request([100, 100, 125, 125], second_checkpoint)
+        third_request = request([100] * 10 + [125, 125], second_checkpoint)
         third = third_adapter(third_request)
-        self.assertEqual(third["intents"][0]["qty_exact"], "0.2")
-        self.assertGreater(
-            third["intents"][0]["intent_id"],
-            first["intents"][0]["intent_id"],
-        )
+        self.assertEqual(third["intents"], [])
         third_checkpoint = third_adapter.strategy_checkpoint(third_request)
         third_adapter.commit()
 
+        fourth_adapter = BaseStrategyProcessAdapter(self.strategy())
+        fourth_request = request([100] * 10 + [125, 125, 100], third_checkpoint)
+        fourth = fourth_adapter(fourth_request)
+        self.assertEqual(fourth["intents"][0]["qty_exact"], "0.25")
+        self.assertGreater(
+            fourth["intents"][0]["intent_id"],
+            second["intents"][0]["intent_id"],
+        )
+        fourth_checkpoint = fourth_adapter.strategy_checkpoint(fourth_request)
+        fourth_adapter.commit()
+
         replay_adapter = BaseStrategyProcessAdapter(self.strategy())
-        replay_request = request([100, 100, 125, 125], third_checkpoint)
+        replay_request = request([100] * 10 + [125, 125, 100], fourth_checkpoint)
         replay = replay_adapter(replay_request)
         self.assertEqual(replay["intents"], [])
         replay_adapter.commit()

@@ -426,7 +426,10 @@ class BaseStrategy:
     Bars, the first N-1 Bars update state with their order intents suppressed;
     when the Nth Bar becomes visible, ``on_warmup_complete`` runs before that
     Bar's event hook, whose decision is eligible for admission. A zero-Bar
-    warmup notification runs from ``on_start``. ``on_order_update`` dispatches
+    warmup notification runs from ``on_start``. Runtime Bar contexts also expose
+    ``is_latest_event_in_request``: earlier Bars in a replay batch are false and
+    the newest timestamp is true, so strategies can avoid scheduling historical
+    side effects that the host will not admit. ``on_order_update`` dispatches
     committed fills to ``on_trade`` and committed order transitions to
     ``on_order``. ``on_error(context, error)`` is called when a local callback
     request fails and by the Runtime worker before strategy state is rolled back;

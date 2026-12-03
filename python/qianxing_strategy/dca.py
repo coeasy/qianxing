@@ -180,6 +180,11 @@ class PeriodicQuoteDca(BaseStrategy):
             raise
 
     def _on_bar(self, context: Mapping[str, Any], bar: Mapping[str, Any]):
+        # Runtime replays the request's full Bar snapshot to seed strategy state,
+        # but decisions from earlier Bars in that same batch are discarded. Do
+        # not let those historical callbacks consume contribution slots.
+        if context.get("is_latest_event_in_request") is False:
+            return self.decision(context, "Bar", bar)
         timestamp = bar.get("ts")
         if (
             isinstance(timestamp, bool)

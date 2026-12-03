@@ -620,7 +620,12 @@ class BaseStrategyProcessAdapter:
             # The callback's context must describe the event currently being
             # dispatched. In multi-market requests, request.instrument is only
             # the primary instrument and may differ from this Bar's instrument.
-            context = self._context(request, timestamp, instrument=instrument)
+            context = self._context(
+                request,
+                timestamp,
+                instrument=instrument,
+                is_latest_event_in_request=timestamp == latest_ts,
+            )
             if self._warmup_bars == 0 and instrument not in self._warmup_completed:
                 self._complete_warmup(request, instrument, timestamp, 0)
             if count == self._warmup_bars and self._warmup_bars > 0:
@@ -739,6 +744,7 @@ class BaseStrategyProcessAdapter:
         include_history: bool = True,
         include_account_state: bool = True,
         event_seq: int | None = None,
+        is_latest_event_in_request: bool | None = None,
     ) -> dict[str, Any]:
         context_instrument = request.instrument if instrument is None else instrument
         symbol, instrument_venue = self._split_instrument(context_instrument)
@@ -772,6 +778,8 @@ class BaseStrategyProcessAdapter:
         }
         if event_seq is not None:
             context["event_seq"] = event_seq
+        if is_latest_event_in_request is not None:
+            context["is_latest_event_in_request"] = is_latest_event_in_request
         return context
 
     @staticmethod
