@@ -157,6 +157,10 @@ pub(super) fn run_inner_with_strategies(
                 )
             }
             None => {
+                let margin_mode = request
+                    .order_policy
+                    .map(|policy| policy.margin_mode)
+                    .unwrap_or_else(|| request.market_spec.margin_mode_default());
                 let config = BuiltinStrategyConfig {
                     fast_window: request.strategy.fast_window,
                     slow_window: request.strategy.slow_window,
@@ -169,7 +173,7 @@ pub(super) fn run_inner_with_strategies(
                     kelly_lookback_bars: request.strategy.kelly_lookback_bars,
                     allow_short: qx_core::short_selling_enabled(
                         request.market_spec.product,
-                        request.order_policy.margin_mode,
+                        margin_mode,
                         None,
                     ),
                     primary_policy: request.order_policy,
