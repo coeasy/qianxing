@@ -577,6 +577,8 @@ Each request replays only new Bars up to `as_of`. Status and fill updates are di
 
 For `BaseStrategy` class workers, `snapshot_state()` / `restore_state()` persist JSON-compatible strategy state together with the EventLog cursor and adapter checkpoint; restore validates strategy identity and version before replay. Delivery remains at-least-once, so callbacks should be deterministic and idempotent. External side effects outside returned intents cannot be rolled back. Use `diagnostic_state()` for bounded diagnostics, not persistence.
 
+The wheel also includes [`PeriodicQuoteDca`](https://github.com/coeasy/qianxing/blob/main/docs/strategy-periodic-dca.md), a single-instrument, spot-only research/Paper template. It converts a fixed quote budget at each scheduled Bar close into an exact base quantity rounded down to an explicitly configured market step, caps emitted buy intents, and snapshots its schedule and identity for durable recovery. It does not catch up missed periods, confirm fills, or fix the actual quote spend after execution costs; it is not sandbox-validated or live-authorized.
+
 ### Read a verified joint multi-exchange report
 
 After `qianxing app multi-account-joint-backtest` produces an outcome JSON, use the same Rust report reader from the CLI or Python SDK. It verifies the parent and child run identities, replays each child's event log, checks child equity/fill artifacts, and recomputes aggregate equity and fills before returning bounded samples:

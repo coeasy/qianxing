@@ -8,6 +8,7 @@ from .base import (
     StrategyOrderUpdate,
     StrategyUpdate,
 )
+from .dca import PeriodicQuoteDca
 from .errors import StrategyErrorV1
 from qianxing_bridge.strategy import (
     INPUT_V2_SCHEMA_VERSION,
@@ -20,6 +21,7 @@ from qianxing_bridge.strategy import (
 
 __all__ = [
     "BaseStrategy",
+    "PeriodicQuoteDca",
     "StrategyDataPortal",
     "StrategyFillUpdateV2",
     "StrategyOrderStatusUpdate",
