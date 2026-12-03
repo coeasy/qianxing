@@ -34,6 +34,7 @@ struct MultiBuiltinArtifactSetInput<'a> {
     reports: [&'a BacktestReport; 2],
     initial_cash: [Money; 2],
     risk_rule_set_version: &'a str,
+    risk_rule_set_versions: [&'a str; 2],
     risk_source: &'static str,
     cost_source: &'a str,
     fill_model: (&'static str, &'static str),
