@@ -221,8 +221,9 @@ class PeriodicQuoteDcaTests(unittest.TestCase):
                     "kind": "sma_cross",
                     "strategy_id": PeriodicQuoteDca.STRATEGY_ID,
                     "quantity_raw": scale,
-                    "fast_window": 2,
-                    "slow_window": 3,
+                    # Rust requires canonical built-in knobs for caller-supplied callbacks.
+                    "fast_window": 5,
+                    "slow_window": 20,
                 },
                 "market_spec": {
                     "instrument": {"symbol": "BTCUSDT", "venue": "BINANCE"},
