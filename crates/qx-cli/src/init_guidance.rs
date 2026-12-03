@@ -369,8 +369,6 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
                 }
                 if let Some(maximum) = parameter.maximum_inclusive {
                     bounds.push(format!("上界 ≤ {maximum}"));
-                } else {
-                    bounds.push("无显式上界".to_string());
                 }
                 if let Some(other) = parameter.exclusive_less_than.as_deref() {
                     bounds.push(format!("且 < `{other}`"));
@@ -379,11 +377,16 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
                     bounds.push("按内核校验".to_string());
                 }
                 format!(
-                    "`{}` {}（默认 {} {}）",
+                    "`{}` {}（默认 {} {}）{}",
                     parameter.config_key.as_deref().unwrap_or(&parameter.name),
                     bounds.join("；"),
                     parameter.default_value,
-                    parameter.unit
+                    parameter.unit,
+                    if parameter.maximum_inclusive.is_none() {
+                        "；无显式上界"
+                    } else {
+                        ""
+                    }
                 )
             } else {
                 format!(
