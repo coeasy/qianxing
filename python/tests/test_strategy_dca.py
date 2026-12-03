@@ -124,7 +124,9 @@ class PeriodicQuoteDcaTests(unittest.TestCase):
         first_request = request([100] * 10)
         first = first_adapter(first_request)
         self.assertEqual(first["intents"], [])
-        self.assertEqual(first_adapter.strategy.snapshot_state()["bars_seen"], 1)
+        startup_state = first_adapter.strategy.snapshot_state()
+        self.assertEqual(startup_state["bars_seen"], 1)
+        self.assertEqual(startup_state["event_sequence"], 1)
         first_checkpoint = first_adapter.strategy_checkpoint(first_request)
         first_adapter.commit()
 

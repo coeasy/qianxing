@@ -171,6 +171,15 @@ class PeriodicQuoteDca(BaseStrategy):
         self._bars_seen = 0
         self._contributions = 0
 
+    def on_event(self, context: Mapping[str, Any], event: Mapping[str, Any]):
+        if (
+            context.get("is_latest_event_in_request") is False
+            and isinstance(event, Mapping)
+            and set(event) == {"Bar"}
+        ):
+            return None
+        return super().on_event(context, event)
+
     def on_bar(self, context: Mapping[str, Any], bar: Mapping[str, Any]):
         checkpoint = self.snapshot_state()
         try:
@@ -184,7 +193,7 @@ class PeriodicQuoteDca(BaseStrategy):
         # but decisions from earlier Bars in that same batch are discarded. Do
         # not let those historical callbacks consume contribution slots.
         if context.get("is_latest_event_in_request") is False:
-            return self.decision(context, "Bar", bar)
+            return None
         timestamp = bar.get("ts")
         if (
             isinstance(timestamp, bool)
