@@ -265,7 +265,8 @@ class PeriodicQuoteDcaTests(unittest.TestCase):
             self.assertTrue(verification["verified"], verification["mismatches"])
             with Path(result["artifacts"]["fills"]).open(encoding="utf-8", newline="") as stream:
                 fills = list(csv.DictReader(stream))
-            self.assertEqual([row["qty_raw"] for row in fills], ["250000000", "200000000"])
+            self.assertEqual([row["qty_raw"] for row in fills], ["0", "0"])
+            self.assertEqual([row["qty_exact"] for row in fills], ["0.25", "0.2"])
 
 
 if __name__ == "__main__":
