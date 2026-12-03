@@ -4,9 +4,9 @@
 每条命令都可以直接复制；一份命令属于哪个二进制写在行内，不做混写。能力全景与排障口径不在这里，见
 [工业化易用性收口指南](工业化易用性收口指南-V1.md)；完整安装前置与坑表见[安装指南](installation.md)。
 
-v0.4.2 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.2](https://pypi.org/project/qianxing/0.4.2/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.2](https://crates.io/crates/qx-sdk/0.4.2)，CLI 与 Web Console 从 [GitHub Release v0.4.2](https://github.com/coeasy/qianxing/releases/tag/v0.4.2) 下载。本文中的 `quickstart --profile paper` 是 tag 后加入的一键首跑入口，尚未进入 v0.4.2 CLI 或 wheel；v0.4.2 仍可使用该版本已有的 Paper 命令和控制流程。
+v0.4.3 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.3](https://pypi.org/project/qianxing/0.4.3/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.3](https://crates.io/crates/qx-sdk/0.4.3)，CLI 与 Web Console 从 [GitHub Release v0.4.3](https://github.com/coeasy/qianxing/releases/tag/v0.4.3) 下载。本文中的 Python quickstart、多交易所样例、本地 Paper 首跑和 Console 教学回测均已包含在 v0.4.3 发布件中。
 
-发布后复核还发现 GitHub Release 与 PyPI 三平台同名 wheel 的 SHA-256 均不一致；Python 首跑请从 PyPI 安装，不要把 GitHub 附件 wheel 当作相同构件。差异及 CLI 构建提交见[发布证据](../maturity/evidence/release-v0.4.2-publication-2026-11-25.json)。
+历史说明：v0.4.2 曾发现 GitHub Release 与 PyPI wheel 的 SHA-256 不一致。v0.4.3 发布时增加了 PyPI 文件回读、跨渠道校验和发布证据；v0.4.2 的差异记录见[历史发布证据](../maturity/evidence/release-v0.4.2-publication-2026-11-25.json)。
 
 > 标注口径：**【已实现】**= 命令在当前工作树里可执行，且行为由常驻用例或门禁钉住；
 > **进阶**= 能力存在，但不属于首跑承诺，本页只在末尾点名，不给步骤。本页不重复登记未实现的设计意图，
@@ -31,7 +31,7 @@ CLI 还提供按角色分流的五步指南：`qx-cli guide researcher`、`qx-cl
 
 集成者指南现在给出仓库根目录可直接运行的 Rust SDK 首跑命令：
 `cargo run --manifest-path examples/rust-sdk-quickstart/Cargo.toml --locked --release`。
-它作为独立 Cargo 消费者从 crates.io 使用 `qx-sdk 0.4.2`，校验示例数据、运行回测并复核产物；
+它作为独立 Cargo 消费者从 crates.io 使用 `qx-sdk 0.4.3`，校验示例数据、运行回测并复核产物；
 随后可把 `Cargo.toml` 依赖和 `src/main.rs` 调用复制进自己的工程。示例使用教学 K 线，输出写入当前目录下的 `runs/`。
 Python SDK 也提供独立消费者样例：[examples/python-sdk-quickstart](../examples/python-sdk-quickstart/README.md)。在该目录执行
 `python -m pip install -r requirements.txt` 和 `python main.py`，即可用已安装 wheel 跑完数据校验、回测预检、SMA 回测与产物复核；
@@ -42,24 +42,24 @@ Python SDK 也提供独立消费者样例：[examples/python-sdk-quickstart](../
 
 ## A. 只装 CLI（不需要 Python）【已实现】
 
-最快方式是从 [GitHub 最新 Release](https://github.com/coeasy/qianxing/releases/latest) 下载对应平台的预编译 CLI，无需安装 Rust 或 Python。当前稳定版 v0.4.2 的资产名为 Windows x64 `qx-cli-v0.4.2-Windows-X64.exe`、Linux x64 `qx-cli-v0.4.2-Linux-X64`、Apple Silicon `qx-cli-v0.4.2-macOS-ARM64`；Release 同时提供 SHA-256 校验文件。下载后在文件所在目录直接运行：
+最快方式是从 [GitHub 最新 Release](https://github.com/coeasy/qianxing/releases/latest) 下载对应平台的预编译 CLI，无需安装 Rust 或 Python。当前稳定版 v0.4.3 的资产名为 Windows x64 `qx-cli-v0.4.3-Windows-X64.exe`、Linux x64 `qx-cli-v0.4.3-Linux-X64`、Apple Silicon `qx-cli-v0.4.3-macOS-ARM64`；Release 同时提供 SHA-256 校验文件。下载后在文件所在目录直接运行：
 
 ```powershell
 # Windows x64
-Invoke-WebRequest https://github.com/coeasy/qianxing/releases/download/v0.4.2/qx-cli-v0.4.2-Windows-X64.exe -OutFile qx-cli.exe
+Invoke-WebRequest https://github.com/coeasy/qianxing/releases/download/v0.4.3/qx-cli-v0.4.3-Windows-X64.exe -OutFile qx-cli.exe
 .\qx-cli.exe quickstart my-qx --html
 ```
 
 ```bash
 # Linux x64（Debian 12 / Ubuntu 22.04 基线）
-curl -L https://github.com/coeasy/qianxing/releases/download/v0.4.2/qx-cli-v0.4.2-Linux-X64 -o qx-cli
+curl -L https://github.com/coeasy/qianxing/releases/download/v0.4.3/qx-cli-v0.4.3-Linux-X64 -o qx-cli
 chmod +x qx-cli
 ./qx-cli quickstart my-qx --html
 ```
 
 ```bash
 # macOS Apple Silicon
-curl -L https://github.com/coeasy/qianxing/releases/download/v0.4.2/qx-cli-v0.4.2-macOS-ARM64 -o qx-cli
+curl -L https://github.com/coeasy/qianxing/releases/download/v0.4.3/qx-cli-v0.4.3-macOS-ARM64 -o qx-cli
 chmod +x qx-cli
 ./qx-cli quickstart my-qx --html
 ```
@@ -67,7 +67,7 @@ chmod +x qx-cli
 要将 `qx-cli` 安装到 PATH 并由 Cargo 编译，可在仓库外固定到当前 tag：
 
 ```bash
-cargo install --git https://github.com/coeasy/qianxing --tag v0.4.2 --locked qx-cli
+cargo install --git https://github.com/coeasy/qianxing --tag v0.4.3 --locked qx-cli
 qx-cli quickstart my-qx                          # 建项目 → 静态检查 → 回测 → 生成/核验证据包 → 安全状态
 qx-cli quickstart my-rsi --strategy rsi           # 同一条链路直接运行 RSI 内置策略
 qx-cli quickstart my-ashare --profile ashare     # A 股样例 → 静态检查 → 回测 → 生成/核验证据包 → 安全状态
@@ -86,13 +86,13 @@ qx-cli strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 
 `README.qianxing.md` 会同时写出本次实际生效的参数、各旋钮的最低有效值和参数关系；MACD 等无可调旋钮的策略会明确列出固定窗口。有效边界只是输入校验，不代表推荐的盈利参数。
 
-当前源码构建的 CLI 还会为 `init --profile multi-venue` 生成双腿样例回测命令：它复用项目内两份对齐的 BarFrame 与按完整交易所标的解析的共享市场规格，走 `backtest multi-builtin`，并把可逐条执行的流程写入 README。该路径只使用仓库附带的离线样例，不访问交易所、不读取凭据，也不提交订单。OKX 衍生品离线样例的 10x / 10% 初始保证金 / 5% 维持保证金档位仅用于演示，不代表交易所当前规则；正式研究应换成已核验的冻结规格。v0.4.2 预编译 CLI 不含此改进。
+v0.4.3 CLI 支持 `init --profile multi-venue` 并生成双腿样例回测命令：它复用项目内两份对齐的 BarFrame 与按完整交易所标的解析的共享市场规格，走 `backtest multi-builtin`，并把可逐条执行的流程写入 README。该路径只使用随项目提供的离线样例，不访问交易所、不读取凭据，也不提交订单。OKX 衍生品离线样例的 10x / 10% 初始保证金 / 5% 维持保证金档位仅用于演示，不代表交易所当前规则；正式研究应换成已核验的冻结规格。
 
 脚本可追加 `--json` 获得 schema v1 初始化结果：JSON 给出运行时配置、BarFrame、README、复制资产和可选项目清单的绝对路径，以及 `next_command` 参数数组。成功时 stdout 只有 JSON；失败时退出码为 2，stderr 返回带错误码的 JSON。消费端可直接用数组启动下一条 `strategy backtest` 命令，无需解析人类提示文本。
 
 脚本或 SDK 可通过 `qx-cli strategy list --json`（或 `qx-cli builtin-strategies --json`）读取同一份 schema v1 目录；它提供策略名称、说明、实际可用的回测入口、信号参数列表，以及 `research_guidance` 中的策略类别、OHLCV 数据要求、目标信号合同和实现限制。`signal_parameters` 还给出每个实际生效旋钮的默认值、最低有效值、单位与参数关系；MACD 的固定窗口通过 `fixed_signal_parameters` 暴露。这些是代码接受边界与默认配置，不是推荐收益参数或盈利保证。stdout 只包含 JSON。目录里的费用、仓位、风控和撮合提示不会替代具体运行配置，也不表示该策略已通过任何交易所实盘验收。
 
-`my-paper --profile paper` 一键首跑仅适用于包含 tag 后变更的当前源码或基于它构建的 CLI；v0.4.2 预编译 CLI 和 `cargo install --tag v0.4.2` 不支持此 quickstart 参数。`--signal-knob`、策略目录 `--json`、`strategy init --json`、Binance Spot 示例与 CLI shell 原生命令说明也需要当前源码或后续版本；v0.4.2 已发布构件不包含这些后续改进。
+v0.4.3 发布 CLI 与 wheel 已包含 `--profile paper`、`--signal-knob`、策略目录 `--json`、`strategy init --json`、Binance Spot 示例和 CLI shell 原生命令说明；请使用本页对应的 v0.4.3 安装方式。
 
 已在仓库内开发时可用 `cargo install --path crates/qx-cli --locked`；该方式需要完整源码和 Rust 工具链。Release 二进制没有
 仓库相对路径依赖，可从任意工作目录运行。
@@ -118,13 +118,13 @@ qx-cli strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 qx-cli quickstart ./multi-venue-demo --profile multi-venue --html --json-result
 ```
 
-Paper 有独立的首跑入口（当前源码 / 后续版本）：
+Paper 有独立的首跑入口：
 
 ```bash
 qx-cli quickstart ./paper-demo --profile paper
 ```
 
-该入口是在 v0.4.2 tag 后加入的；从当前源码构建的 CLI 会在新目录生成 `paper` 运行配置，完成静态检查、Scheduler → Strategy → Paper Execution → Ledger 主链路和状态检查。成交来自本地合成 L1 报价，
+v0.4.3 CLI 会在新目录生成 `paper` 运行配置，完成静态检查、Scheduler → Strategy → Paper Execution → Ledger 主链路和状态检查。成交来自本地合成 L1 报价，
 不会联网、读取交易凭据或发送实盘订单；它证明的是本机 Paper 管道可执行，不代表真实交易所撮合或收益。该流程保护已有持久账本，不支持 `--force`；
 每次新的首跑请使用新的项目目录。Paper 与回测 quickstart 分开运行，避免把合成 Paper 成交混进历史回测结果。
 
@@ -148,7 +148,7 @@ HTML 和三张独立 SVG，`-o reports/latest.html` 改输出前缀。
 由 `crates/qx-cli/tests/quickstart_first_run.rs` 钉成用例。落盘份数同样由用例逐个计数
 （`init --strategy macd` 落 11 份（含 Grafana 面板）、首轮回测再写 6 份、EvidenceBundle 1 份，共 18 份，见 `crates/qx-cli/tests/init_onboarding_process.rs` 与 `crates/qx-cli/tests/quickstart_first_run.rs`）。`--html` 额外生成一份 HTML 和三张 SVG，共 22 份。
 
-脚本、Python 和控制台集成可以追加 `--json-result`（当前源码构建提供；v0.4.2 预编译 CLI 尚不支持）：
+脚本、Python 和控制台集成可以追加 `--json-result`：
 
 ```bash
 qx-cli quickstart ./qianxing-demo --html --json-result
@@ -165,20 +165,20 @@ qx-cli quickstart ./qianxing-demo --html --json-result
 普通使用直接从 PyPI 安装当前稳定包：
 
 ```bash
-python -m pip install "qianxing==0.4.2"
+python -m pip install "qianxing==0.4.3"
 qianxing doctor
 ```
 
 需要交易所真实公共行情时安装带 CCXT 的可选依赖：
 
 ```bash
-python -m pip install "qianxing[ccxt]==0.4.2"
+python -m pip install "qianxing[ccxt]==0.4.3"
 ```
 
 只有从 GitHub Release 下载 wheel 或测试本地构建时，才需要按文件名安装指定 wheel：
 
 ```bash
-python -m pip install dist/qianxing-0.4.2-cp310-abi3-win_amd64.whl    # 按平台下载 v0.4.2 wheel 后替换文件名
+python -m pip install dist/qianxing-0.4.3-cp310-abi3-win_amd64.whl    # 按平台下载 v0.4.3 wheel 后替换文件名
 python -c "import qianxing as qx; print(qx.doctor()['native_extension_compatibility'])"
 ```
 
@@ -221,7 +221,7 @@ Python sample quickstart 会额外生成并离线核验 `run_evidence.bundle_pat
 qianxing quickstart ./macd-demo --profile builtin --strategy macd
 ```
 
-该命令会用内置样例行情运行指定单标的策略，生成 HTML 图表和可核验的 EvidenceBundle；不联网取行情、不读取账户凭据、不提交订单。`--strategy` 可换成策略目录中的其他单标的策略，双腿策略请使用 `multi-venue` profile。默认 Python `sample` profile 则生成可编辑的 Python 策略项目。此 `builtin` profile 属于 v0.4.3 候选改进，未包含在已发布的 v0.4.2 wheel 中。
+该命令会用内置样例行情运行指定单标的策略，生成 HTML 图表和可核验的 EvidenceBundle；不联网取行情、不读取账户凭据、不提交订单。`--strategy` 可换成策略目录中的其他单标的策略，双腿策略请使用 `multi-venue` profile。默认 Python `sample` profile 则生成可编辑的 Python 策略项目。`builtin` profile 已包含在 v0.4.3 发布 wheel 中。
 
 #### 直接使用 Rust 内置策略
 
@@ -233,7 +233,7 @@ qianxing strategy init sma_cross ./sma.runtime.json --signal-knob fast_window=8 
 qianxing strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 ```
 
-脚本可用 `list --json` 或在 `init` 命令末尾加 `--json`，读取版本化目录或 `next_command` 参数数组。命令输出和退出码由同一 Rust CLI 原样返回；Python 入口显式使用 wheel 内的 `qx-cli`，并要求准确版本、平台和 schema 均匹配；缺失或不匹配时会停止并报告诊断，不会回退到 PATH 上的其他构建。该桥接入口属于 v0.4.3 候选改进，v0.4.2 已发布 wheel 不包含它；从源码构建 wheel 时也必须先按项目构建步骤把 `qx-cli` 放入 `qianxing/_bin/`。
+脚本可用 `list --json` 或在 `init` 命令末尾加 `--json`，读取版本化目录或 `next_command` 参数数组。命令输出和退出码由同一 Rust CLI 原样返回；Python 入口显式使用 wheel 内的 `qx-cli`，并要求准确版本、平台和 schema 均匹配；缺失或不匹配时会停止并报告诊断，不会回退到 PATH 上的其他构建。该桥接入口已包含在 v0.4.3 wheel 中，随包分发的 `qx-cli` 必须与 wheel 版本、平台和 schema 相匹配；自行从源码构建 wheel 时，也要先按项目构建步骤把 `qx-cli` 放入 `qianxing/_bin/`。
 
 #### 多交易所策略样例（离线）
 
@@ -247,12 +247,11 @@ qianxing quickstart ./multi-venue-demo --profile multi-venue
 生成组合 HTML/SVG 报告，并验证输入身份、摘要和证据包。返回 JSON 会把来源标记为 `bundled_multi_venue_sample`，
 并明确 `network_accessed=false`、`credentials_loaded=false`、`orders_submitted=false`。这条首跑不访问交易所、
 不需要 `qianxing[ccxt]`，也不代表真实跨交易所行情或收益。该 profile 固定使用双腿模板，因此不接受 `--strategy`、
-CCXT 行情选项、样例行数或自定义报告路径；报告格式当前只支持 HTML。此 Python 入口和 Rust CLI 变更属于 v0.4.3
-候选；已发布的 `qianxing==0.4.2` wheel 不含该能力。
+CCXT 行情选项、样例行数或自定义报告路径；报告格式当前只支持 HTML。此 Python 入口和 Rust CLI 变更已包含在 `qianxing==0.4.3` 发布 wheel 中。
 
-#### 本地 Paper 生命周期（当前源码 / 后续版本）
+#### 本地 Paper 生命周期
 
-`--profile paper` 一键首跑尚未包含在 PyPI `qianxing==0.4.2` 中。使用当前源码构建并安装 wheel 后，Python 入口复用 wheel 内匹配版本的 Rust CLI：
+PyPI `qianxing==0.4.3` 已包含 `--profile paper` 一键首跑；Python 入口复用 wheel 内匹配版本的 Rust CLI：
 
 ```bash
 qianxing quickstart ./paper-demo --profile paper
@@ -270,7 +269,7 @@ qianxing quickstart ./demo-custom --rows 120 --cli qx-cli
 安装带 CCXT 可选依赖的 wheel 后，使用下列命令下载公开行情并生成回测报告。
 
 ```bash
-python -m pip install "qianxing[ccxt]==0.4.2"
+python -m pip install "qianxing[ccxt]==0.4.3"
 qianxing quickstart ./okx-btc --profile ccxt --exchange okx --days 30 --timeframe 1h
 qianxing quickstart ./bitget-btc --profile ccxt --exchange bitget --days 52 --timeframe 15m
 ```
@@ -283,9 +282,9 @@ qianxing quickstart ./bitget-btc --profile ccxt --exchange bitget --days 52 --ti
 窗口限制、Bar 数量上限、缺失数据校验和
 费用来源沿用 Rust CLI 的 CCXT 首跑实现，详见上方 A 节。
 
-`--market-type spot` 是本分支新增、尚未发布的 Binance 现货匿名公共行情：它固定使用 `https://data-api.binance.vision/api/v3`，并只加载 Spot 市场；此端点用于 Binance 的[公开 Spot REST 行情接口](https://developers.binance.com/en/docs/products/spot/rest-api)。生成的配置没有 API 凭据，行情 worker 也会拒绝私有、下单、账户和 WebSocket 操作。OKX、Bitget 与 Binance 永续的既有默认仍为 `swap`。
+`--market-type spot` 使用 Binance 匿名公共现货行情：它固定使用 `https://data-api.binance.vision/api/v3`，并只加载 Spot 市场；此端点用于 Binance 的[公开 Spot REST 行情接口](https://developers.binance.com/en/docs/products/spot/rest-api)。生成的配置没有 API 凭据，行情 worker 也会拒绝私有、下单、账户和 WebSocket 操作。OKX、Bitget 与 Binance 永续的既有默认仍为 `swap`。
 
-若从包含该改动的源码分支构建 wheel，可这样运行 Binance Spot 首跑；现有 v0.4.1 wheel 和 v0.4.2 tag 尚不支持：
+v0.4.3 wheel 支持 Binance Spot 公共行情首跑：
 
 ```bash
 qianxing quickstart ./binance-spot --profile ccxt --exchange binance --market-type spot --days 30 --timeframe 1h
@@ -427,11 +426,11 @@ qianxing run -f strategies/main.py --spec input.json         # 显式版本化 s
 
 ## C. 本机 Web Console（研究 / Paper）
 
-`qx-cli console` 在回环地址启动同源控制台和 API；默认监听 `127.0.0.1:18091`，只用于本机研究与 Paper。页面默认 Bar 规格会读取 `sample.json`，服务不会在启动时静默创建它。包含这些改进的源码构建可在登录后显式安装样例并完成首跑；静态模式与已发布的 v0.4.2 页面仍使用手工准备流程：
+`qx-cli console` 在回环地址启动同源控制台和 API；默认监听 `127.0.0.1:18091`，用于本机研究与 Paper。页面默认 Bar 规格会读取 `sample.json`，服务不会在启动时静默创建它。v0.4.3 同源 Console 提供登录后的教学数据安装和首跑入口；静态模式仍可手工准备数据：
 
-包含本改进的同源 Console 登录后可点击“**一键跑通教学回测**”：先把当前 Console 包内的教学 BarFrame 安全安装为 API 数据根目录的 `sample.json`，再复用下方 BacktestSpec 执行数据校验、Bar 回测和四份产物复核。只有复核通过才报告首跑成功；失败详情仍在 Bar 研究面板中。该操作仅接受 `bars_path: sample.json`，不会改写用户的规格；若同名文件内容不同则拒绝安装且保留原文件。安装写入有会话、CSRF 与 Origin/Host 校验，不会联网取数。单独安装仍有“仅安装教学数据”按钮；静态 Console 没有安装写面，仍可手工下载与复制后使用现有工作流。已发布的 v0.4.2 页面没有这些按钮，继续用下面的手工方式：
+v0.4.3 同源 Console 登录后可点击“**一键跑通教学回测**”：先把当前 Console 包内的教学 BarFrame 安全安装为 API 数据根目录的 `sample.json`，再复用下方 BacktestSpec 执行数据校验、Bar 回测和四份产物复核。只有复核通过才报告首跑成功；失败详情仍在 Bar 研究面板中。该操作仅接受 `bars_path: sample.json`，不会改写用户的规格；若同名文件内容不同则拒绝安装且保留原文件。安装写入有会话、CSRF 与 Origin/Host 校验，不会联网取数。单独安装仍有“仅安装教学数据”按钮；静态 Console 没有安装写面，仍可手工下载与复制后使用现有工作流。静态页面没有写入接口时，可用下面的手工方式：
 
-当前源码还提供“**获取公共行情并回测**”首跑入口。它只在登录后的同源 Console 中工作，并从服务端声明的 `crypto` / `Bar` / `bar` / `public` 历史 Provider 中选择数据源；浏览器不会直连交易所。点击后先执行能力预检，确认有匹配 Provider 才请求历史 K 线，再冻结快照、运行现有 BacktestSpec、复核产物并显示报告。标的需符合交易所和服务端 CCXT 配置使用的格式，例如 OKX 现货 `BTC/USDT.OKX`、OKX 永续 `BTC/USDT:USDT.OKX`；输入标的会同步到 BacktestSpec，若与其中冻结的 `market_spec.instrument` 不一致则请求会在本地被拒绝。期货和永续必须先在规格中绑定相符的 `market_spec`，避免按现货语义运行。单次最多请求 100,000 根 K 线，浏览器等待上限为 5 分钟；若等待超时，不应据此判断服务端任务未完成。严格数据质量检查发现缺口时会失败关闭。流程仅读取公开行情，不读取交易凭据，也不会下单。服务端可通过下面的 `console --init` 公开行情选项预置 Provider；没有匹配源时会在预检阶段停止，不发送行情请求。此入口尚未包含在 v0.4.2 已发布 Console 包中。
+v0.4.3 同源 Console 还提供“**获取公共行情并回测**”首跑入口。它只在登录后的同源 Console 中工作，并从服务端声明的 `crypto` / `Bar` / `bar` / `public` 历史 Provider 中选择数据源；浏览器不会直连交易所。点击后先执行能力预检，确认有匹配 Provider 才请求历史 K 线，再冻结快照、运行现有 BacktestSpec、复核产物并显示报告。标的需符合交易所和服务端 CCXT 配置使用的格式，例如 OKX 现货 `BTC/USDT.OKX`、OKX 永续 `BTC/USDT:USDT.OKX`；输入标的会同步到 BacktestSpec，若与其中冻结的 `market_spec.instrument` 不一致则请求会在本地被拒绝。期货和永续必须先在规格中绑定相符的 `market_spec`，避免按现货语义运行。单次最多请求 100,000 根 K 线，浏览器等待上限为 5 分钟；若等待超时，不应据此判断服务端任务未完成。严格数据质量检查发现缺口时会失败关闭。流程仅读取公开行情，不读取交易凭据，也不会下单。服务端可通过下面的 `console --init` 公开行情选项预置 Provider；没有匹配源时会在预检阶段停止，不发送行情请求。该入口包含在 v0.4.3 同源 Console 构建中。
 
 ```powershell
 New-Item -ItemType Directory -Force .qianxing/api-data | Out-Null
@@ -450,18 +449,18 @@ cp deploy/qianxing.bar-frame.example.json .qianxing/api-data/sample.json
 不含源码仓库时，可用以下命令下载样例：
 
 ```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/coeasy/qianxing/v0.4.2/deploy/qianxing.bar-frame.example.json -OutFile .qianxing/api-data/sample.json
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/coeasy/qianxing/v0.4.3/deploy/qianxing.bar-frame.example.json -OutFile .qianxing/api-data/sample.json
 ```
 
 ```bash
-curl -L https://raw.githubusercontent.com/coeasy/qianxing/v0.4.2/deploy/qianxing.bar-frame.example.json -o .qianxing/api-data/sample.json
+curl -L https://raw.githubusercontent.com/coeasy/qianxing/v0.4.3/deploy/qianxing.bar-frame.example.json -o .qianxing/api-data/sample.json
 ```
 
-源码 checkout 已包含 `web/console/`。使用预编译 CLI 时，先把对应版本的 [Web Console 发布包](https://github.com/coeasy/qianxing/releases/download/v0.4.2/qianxing-web-console-v0.4.2.tar.gz) 解压到当前工作目录的 `web/console/`（归档里的 `qianxing-web-console/` 目录层级需去掉），然后创建本机 Paper 配置并启动：
+源码 checkout 已包含 `web/console/`。使用预编译 CLI 时，先把对应版本的 [Web Console 发布包](https://github.com/coeasy/qianxing/releases/download/v0.4.3/qianxing-web-console-v0.4.3.tar.gz) 解压到当前工作目录的 `web/console/`（归档里的 `qianxing-web-console/` 目录层级需去掉），然后创建本机 Paper 配置并启动：
 
 ```powershell
 New-Item -ItemType Directory -Force web/console | Out-Null
-Invoke-WebRequest -Uri https://github.com/coeasy/qianxing/releases/download/v0.4.2/qianxing-web-console-v0.4.2.tar.gz -OutFile qianxing-web-console.tar.gz
+Invoke-WebRequest -Uri https://github.com/coeasy/qianxing/releases/download/v0.4.3/qianxing-web-console-v0.4.3.tar.gz -OutFile qianxing-web-console.tar.gz
 tar -xzf qianxing-web-console.tar.gz -C web/console --strip-components=1
 qx-cli console --init qianxing.runtime.console.json
 qx-cli console qianxing.runtime.console.json
@@ -471,7 +470,7 @@ Linux/macOS 的发布包安装方式：
 
 ```bash
 mkdir -p web/console
-curl -L https://github.com/coeasy/qianxing/releases/download/v0.4.2/qianxing-web-console-v0.4.2.tar.gz -o qianxing-web-console.tar.gz
+curl -L https://github.com/coeasy/qianxing/releases/download/v0.4.3/qianxing-web-console-v0.4.3.tar.gz -o qianxing-web-console.tar.gz
 tar -xzf qianxing-web-console.tar.gz -C web/console --strip-components=1
 qx-cli console --init qianxing.runtime.console.json
 qx-cli console qianxing.runtime.console.json
@@ -483,11 +482,11 @@ qx-cli console qianxing.runtime.console.json
 qx-cli console --init qianxing.runtime.console.json --public-market-provider okx --market-type swap
 ```
 
-`--public-market-provider` 支持 `okx`、`binance`、`bitget`，省略 `--market-type` 时默认为 `swap`；目前 `spot` 仅支持 Binance，可使用 `--public-market-provider binance --market-type spot`。命令会一并生成相邻的 `*.ccxt-public.json`，并拒绝覆盖其中任何已有文件。生成的连接配置为公开只读模式，不含凭据、不启用交易，也不自动联网；实际取数前须在 `QX_PYTHON` 指向的 Python 环境安装 `python -m pip install "qianxing[ccxt]"`。v0.4.2 已发布二进制尚不支持这些新增选项。
+`--public-market-provider` 支持 `okx`、`binance`、`bitget`，省略 `--market-type` 时默认为 `swap`；目前 `spot` 仅支持 Binance，可使用 `--public-market-provider binance --market-type spot`。命令会一并生成相邻的 `*.ccxt-public.json`，并拒绝覆盖其中任何已有文件。生成的连接配置为公开只读模式，不含凭据、不启用交易，也不自动联网；实际取数前须在 `QX_PYTHON` 指向的 Python 环境安装 `python -m pip install "qianxing[ccxt]"`。v0.4.3 CLI 支持这些公开行情选项。
 
-服务会在终端打印一次性本机入口 URL；打开后点击“连接”，在“Bar 研究工作流”先点“只校验数据”，通过后点“回测并复核”。样例是合成教学数据，不联网、不代表真实行情或策略收益，也不会读取凭据或发送订单。CLI 与静态包必须使用同一版本。v0.4.2 中选择策略会自动更新运行 ID，手工修改其他输入后点击“生成新运行 ID”。
+服务会在终端打印一次性本机入口 URL；打开后点击“连接”，在“Bar 研究工作流”先点“只校验数据”，通过后点“回测并复核”。样例是合成教学数据，不联网、不代表真实行情或策略收益，也不会读取凭据或发送订单。CLI 与静态包必须使用同一版本。v0.4.3 中选择策略会自动更新运行 ID，手工修改其他输入后点击“生成新运行 ID”。
 
-当前源码的 Console 在连接后显示“运行总览”，把 API 健康/就绪、账户快照、最近收到的实时事件、持久化对账报告和策略 worker 阻塞原因汇总到一处；下方各面板仍保留详情。账户摘要显示快照 `as_of` 与浏览器时钟年龄，表示快照时间点；最近事件摘要显示来源、`event_seq` 和本机收到该事件后的年龄，表示浏览器观察到的最后一条事件，不代表交易所行情 freshness 或事件源健康。没有账户快照、没有对账报告或报告字段不完整时会显示“未知”，不会据此推断账户没有差异。worker 的 `trading_enabled` 只表示服务端部署观察值，不代表交易所授权、订单链路或实盘验收通过。该总览属于后续版本的 Console 改进，不在已发布的 v0.4.2 静态包内。
+v0.4.3 Console 在连接后显示“运行总览”，把 API 健康/就绪、账户快照、最近收到的实时事件、持久化对账报告和策略 worker 阻塞原因汇总到一处；下方各面板仍保留详情。账户摘要显示快照 `as_of` 与浏览器时钟年龄，表示快照时间点；最近事件摘要显示来源、`event_seq` 和本机收到该事件后的年龄，表示浏览器观察到的最后一条事件，不代表交易所行情 freshness 或事件源健康。没有账户快照、没有对账报告或报告字段不完整时会显示“未知”，不会据此推断账户没有差异。worker 的 `trading_enabled` 只表示服务端部署观察值，不代表交易所授权、订单链路或实盘验收通过。该总览用于观察服务状态与已有账户/事件快照；状态字段不代表交易所授权或实盘链路验收通过。
 
 ---
 

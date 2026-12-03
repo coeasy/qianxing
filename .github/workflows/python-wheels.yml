@@ -481,15 +481,16 @@ jobs:
             echo 'No release files were assembled.' >&2
             exit 1
           fi
-          if gh release view "${QX_RELEASE_TAG}" >/dev/null 2>&1; then
-            is_draft="$(gh release view "${QX_RELEASE_TAG}" --json isDraft --jq '.isDraft')"
+          if gh release view "${QX_RELEASE_TAG}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            is_draft="$(gh release view "${QX_RELEASE_TAG}" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')"
             if [[ "$is_draft" != true ]]; then
               echo "Refusing to replace assets on published release ${QX_RELEASE_TAG}." >&2
               exit 1
             fi
-            gh release upload "${QX_RELEASE_TAG}" "${assets[@]}" --clobber
+            gh release upload "${QX_RELEASE_TAG}" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "${QX_RELEASE_TAG}" \
+              --repo "$GITHUB_REPOSITORY" \
               --draft \
               --title "牵星 ${QX_RELEASE_TAG}" \
               --notes "可复现发布件：binary / wheel / C++ SDK / Web 控制台 + SHA256SUMS + sbom.json + release-identity.json（build provenance 见 Release 附件证明）。" \
@@ -514,7 +515,7 @@ jobs:
             echo "Expected three platform wheels for PyPI, found ${#wheels[@]}." >&2
             exit 1
           fi
-          gh release download "$QX_RELEASE_TAG" --pattern '*.whl' --dir "$RUNNER_TEMP/draft-wheels"
+          gh release download "$QX_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern '*.whl' --dir "$RUNNER_TEMP/draft-wheels"
           diff -qr "$RUNNER_TEMP/pypi-wheels" "$RUNNER_TEMP/draft-wheels"
 
   publish-github-release:
@@ -538,16 +539,17 @@ jobs:
           set -euo pipefail
           asset_dir="$RUNNER_TEMP/final-release-assets"
           mkdir -p "$asset_dir"
-          gh release download "$QX_RELEASE_TAG" --dir "$asset_dir"
+          gh release download "$QX_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$asset_dir"
           cp "$RUNNER_TEMP/pypi-verification/pypi-verification.json" "$asset_dir/"
           cd "$asset_dir"
           find . -type f ! -name 'SHA256SUMS' ! -name 'release-identity.json' -printf '%P\0' \
             | sort -z | xargs -0 sha256sum > SHA256SUMS
           gh release upload "$QX_RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
             "$asset_dir/pypi-verification.json" \
             "$asset_dir/SHA256SUMS" \
             --clobber
       - name: Publish staged release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release edit "${QX_RELEASE_TAG}" --draft=false
+        run: gh release edit "${QX_RELEASE_TAG}" --repo "$GITHUB_REPOSITORY" --draft=false

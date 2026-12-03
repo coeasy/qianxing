@@ -1,8 +1,8 @@
-# Qianxing v0.4.3 发布候选范围
+# Qianxing v0.4.3 发布范围与验收记录
 
-状态：**候选准备中，未创建 tag、未发布安装包。**
+状态：**v0.4.3 已正式发布。** 本文保留候选范围与验收过程记录；最终渠道状态和异常恢复见文末“正式发布记录”。
 
-本候选将已合入 `main`、但不包含在 v0.4.2 发行件中的回测 / Paper 改进交付到 Python、Rust、CLI、C++ SDK 与 Web Console 安装渠道。它继续限定为研究、回测和本地 Paper 产品版本。
+本版本将已合入 `main`、但不包含在 v0.4.2 发行件中的回测 / Paper 改进交付到 Python、Rust、CLI、C++ SDK 与 Web Console 安装渠道。它继续限定为研究、回测和本地 Paper 产品版本。
 
 ## 候选功能
 
@@ -22,15 +22,15 @@ PR [#104](https://github.com/coeasy/qianxing/pull/104) 至 [#109](https://github
 
 ### 2026-12-02 · Python SDK 独立消费者验收
 
-PR [#113](https://github.com/coeasy/qianxing/pull/113) 已合入 `main`，提交 `c611190f1f36c3d99ef01b7a88390b6d44e0bc20`。新增的独立 Python SDK quickstart 只使用已安装的 `qianxing` wheel 和随示例提供的 70 根教学 Bar；从源码树外完成数据校验、回测预检、SMA 回测及产物复核。CI [run #46862388551](https://github.com/coeasy/qianxing/actions/runs/46862388551) 39/39 全通过，Python 3.10–3.13 与 Windows/macOS/Linux 组合的 quickstart 均通过；公共行情验收 [run #46862388586](https://github.com/coeasy/qianxing/actions/runs/46862388586) 4/4 通过。该样例不访问交易所、不代表真实历史行情。此更新仍未创建 v0.4.3 tag 或发布安装包；当前正式版仍为 v0.4.2。
+PR [#113](https://github.com/coeasy/qianxing/pull/113) 已合入 `main`，提交 `c611190f1f36c3d99ef01b7a88390b6d44e0bc20`。新增的独立 Python SDK quickstart 只使用已安装的 `qianxing` wheel 和随示例提供的 70 根教学 Bar；从源码树外完成数据校验、回测预检、SMA 回测及产物复核。CI [run #46862388551](https://github.com/coeasy/qianxing/actions/runs/46862388551) 39/39 全通过，Python 3.10–3.13 与 Windows/macOS/Linux 组合的 quickstart 均通过；公共行情验收 [run #46862388586](https://github.com/coeasy/qianxing/actions/runs/46862388586) 4/4 通过。该样例不访问交易所、不代表真实历史行情。截至这条阶段记录，v0.4.3 尚未创建 tag 或发布安装包；最终状态见文末。
 
 ### 2026-12-02 · Python 内置策略首跑与命令集成
 
-Python wheel 的 `qianxing strategy list/init/backtest` 复用 wheel 内的同版本 `qx-cli`，版本、平台或 schema 不匹配时失败关闭；`qianxing quickstart --profile builtin --strategy macd` 一条命令完成本地样例回测、HTML 报告和 EvidenceBundle 校验。快速首跑默认 MACD，可显式改用其他单标的内置策略；返回结构化运行身份、数据来源和报告路径。新增 6 项策略命令桥接测试、3 项 built-in quickstart 测试；`test_project_runs.py` 71 项全过（2 项因 Windows 符号链接权限跳过）。本次改进尚无对应 hosted CI 检查记录，不以本地用例代替跨平台 wheel 验收；仍未创建 v0.4.3 tag 或发布安装包。
+Python wheel 的 `qianxing strategy list/init/backtest` 复用 wheel 内的同版本 `qx-cli`，版本、平台或 schema 不匹配时失败关闭；`qianxing quickstart --profile builtin --strategy macd` 一条命令完成本地样例回测、HTML 报告和 EvidenceBundle 校验。快速首跑默认 MACD，可显式改用其他单标的内置策略；返回结构化运行身份、数据来源和报告路径。新增 6 项策略命令桥接测试、3 项 built-in quickstart 测试；`test_project_runs.py` 71 项全过（2 项因 Windows 符号链接权限跳过）。在这条阶段记录时尚无对应 hosted CI 检查记录；后续跨平台验收见 PR #121。
 
 ### 2026-12-03 · wheel 内置策略真实 CLI 验收
 
-clean-install wheel 消费检查现直接执行已安装 `qianxing quickstart --profile builtin`，验证随 wheel 打包的 Rust CLI、HTML 报告、EvidenceBundle、运行身份及不联网/不取凭据/不下单标记。该检查加入 Linux、macOS、Windows 的 Python 3.12 消费矩阵；Actions run #46939398010 的架构 shard 0/4 因重复子进程启动代码失败，随后该次运行被取消，wheel 消费结果未完成；当前不计为通过，也不改变 v0.4.3 发布状态。
+clean-install wheel 消费检查现直接执行已安装 `qianxing quickstart --profile builtin`，验证随 wheel 打包的 Rust CLI、HTML 报告、EvidenceBundle、运行身份及不联网/不取凭据/不下单标记。该检查加入 Linux、macOS、Windows 的 Python 3.12 消费矩阵；Actions run #46939398010 的架构 shard 0/4 因重复子进程启动代码失败，随后该次运行被取消，因此这次运行不计为 wheel 消费通过。后续成功结果见 PR #121。
 
 ### 2026-12-03 · wheel smoke 架构门禁修复
 
@@ -38,13 +38,13 @@ clean-install wheel 消费检查现直接执行已安装 `qianxing quickstart --
 
 ### 2026-12-03 · PR #121 hosted CI 完成
 
-PR [#121](https://github.com/coeasy/qianxing/pull/121) 已 squash 合并为 `09b55d3`。CI [run #46941008673](https://github.com/coeasy/qianxing/actions/runs/46941008673) 的 39/39 个 job 全部通过、无失败；Python wheel 消费矩阵覆盖 Linux/macOS/Windows 与 Python 3.10–3.13，三个平台的 wheel 构建 smoke 和 Python 3.12 clean-install quickstart 均通过。此 CI 的 Binance testnet 真实凭据步骤因未配置凭据而跳过，不计作 testnet 通过。候选尚未创建 tag 或发布，当前正式版仍为 v0.4.2。
+PR [#121](https://github.com/coeasy/qianxing/pull/121) 已 squash 合并为 `09b55d3`。CI [run #46941008673](https://github.com/coeasy/qianxing/actions/runs/46941008673) 的 39/39 个 job 全部通过、无失败；Python wheel 消费矩阵覆盖 Linux/macOS/Windows 与 Python 3.10–3.13，三个平台的 wheel 构建 smoke 和 Python 3.12 clean-install quickstart 均通过。此 CI 的 Binance testnet 真实凭据步骤因未配置凭据而跳过，不计作 testnet 通过。该阶段完成时，候选尚未创建 tag；最终发布记录见文末。
 
 ### 2026-12-03 · PR #123 Python 多账户 HTML 报告
 
-PR [#123](https://github.com/coeasy/qianxing/pull/123) 已合并到 `main`，当前主线提交为 `dcfa6a5e`。新增的 Python 报告入口先调用 Rust 多账户报告核验，再生成离线 HTML；账户数、每账户权益/成交样本及内嵌载荷均有上限，写文件使用原子替换并拒绝覆盖批次产物。报告按账户保持现金、持仓和风险隔离，不对缺少的成交方向或跨币种汇总作推断。主线 CI [run #47007550747](https://github.com/coeasy/qianxing/actions/runs/47007550747) 的 30/30 个 job 全部通过，包含三平台 wheel 构建、Python wheel 消费、PostgreSQL、C++ SDK 和 crates.io SDK quickstart。该次 Binance testnet 凭据步骤未运行，性能工作负载测量因本次提交未触及登记的测量输入而跳过；两者均不计作通过证据。候选仍未创建 `v0.4.3` tag 或发布，正式版仍为 v0.4.2。
+PR [#123](https://github.com/coeasy/qianxing/pull/123) 已合并到 `main`，当时主线提交为 `dcfa6a5e`。新增的 Python 报告入口先调用 Rust 多账户报告核验，再生成离线 HTML；账户数、每账户权益/成交样本及内嵌载荷均有上限，写文件使用原子替换并拒绝覆盖批次产物。报告按账户保持现金、持仓和风险隔离，不对缺少的成交方向或跨币种汇总作推断。主线 CI [run #47007550747](https://github.com/coeasy/qianxing/actions/runs/47007550747) 的 30/30 个 job 全部通过，包含三平台 wheel 构建、Python wheel 消费、PostgreSQL、C++ SDK 和 crates.io SDK quickstart。该次 Binance testnet 凭据步骤未运行，性能工作负载测量因本次提交未触及登记的测量输入而跳过；两者均不计作通过证据。候选和 tag 状态随后变更，最终渠道发布见文末。
 
-这些改进纳入 v0.4.3 候选范围；候选尚未打 tag 或发布，当前正式版仍为 v0.4.2。tag 级跨渠道资产对齐、PyPI 文件回读和 crates.io clean consumer 仍需在候选发行时完成；真实私有账户连接和授权 testnet 下单明确不属于本候选门禁，未运行的凭据步骤不得算作通过。
+这些改进纳入 v0.4.3 候选范围。在候选验收阶段，tag 级跨渠道资产对齐、PyPI 文件回读和 crates.io clean consumer 仍待发行门禁完成；真实私有账户连接和授权 testnet 下单明确不属于本版门禁，未运行的凭据步骤不得算作通过。
 
 ## 必须通过的候选验收
 
@@ -61,3 +61,12 @@ PR [#123](https://github.com/coeasy/qianxing/pull/123) 已合并到 `main`，当
 - 将未测量的九个性能 profile 宣称为达标，或将 Paper 成交描述为交易所撮合结果。
 
 候选验证失败、缺少测试网凭据或外部市场不可达时，保持对应成熟度为未验收；不以源码存在或公开行情成功替代证据。
+
+## 正式发布记录
+
+- GitHub tag `v0.4.3` 指向主线提交 `dee1140a2f7e550c4e277ae8819bd2798d1c5d6b`。正式 Release：[牵星 v0.4.3](https://github.com/coeasy/qianxing/releases/tag/v0.4.3)，最终包含 31 个资产及更新后的 `SHA256SUMS`、SBOM、发布身份和 PyPI 回读证据。
+- Python：[PyPI `qianxing==0.4.3`](https://pypi.org/project/qianxing/0.4.3/) 发布 3 个平台 wheel，发布工作流完成下载回读与 SHA-256 对照。
+- Rust：[crates.io `qx-sdk 0.4.3`](https://crates.io/crates/qx-sdk/0.4.3) 及其 13 个依赖 crate 发布完成，并通过 registry checksum 与独立消费者验证。
+- Python/GitHub Release 工作流 run [47039139082](https://github.com/coeasy/qianxing/actions/runs/47039139082) 的构建、发布门禁、PyPI 上传与回读均通过；最后的 GitHub Release 发布步骤因 `gh` 在临时目录内无法推断仓库而失败。已使用本次流程生成的 PyPI 回读文件补齐 Release 资产与 SHA-256 清单，并核实 Release 已公开。Rust 发布工作流 run [47039225999](https://github.com/coeasy/qianxing/actions/runs/47039225999) 成功。
+- Binance testnet 私有凭据步骤因未提供凭据而未运行；真实私有账户、testnet 下单和 production 下单仍不属于本版本的验收结论。公共行情通过不能替代这些验证。
+- 后续版本的 GitHub Release 工作流已改为所有 `gh release` 命令显式指定 `--repo "$GITHUB_REPOSITORY"`，避免依赖 runner 当前目录推断仓库。

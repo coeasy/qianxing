@@ -2,9 +2,9 @@
 
 ## 当前正式版
 
-v0.4.2 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.2](https://pypi.org/project/qianxing/0.4.2/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.2](https://crates.io/crates/qx-sdk/0.4.2)，CLI 与 Web Console 从 [GitHub Release v0.4.2](https://github.com/coeasy/qianxing/releases/tag/v0.4.2) 下载。Python wheel 支持 CPython 3.10 及以上，Rust SDK 声明的最低 Rust 版本为 1.87。
+v0.4.3 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.3](https://pypi.org/project/qianxing/0.4.3/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.3](https://crates.io/crates/qx-sdk/0.4.3)，CLI 与 Web Console 从 [GitHub Release v0.4.3](https://github.com/coeasy/qianxing/releases/tag/v0.4.3) 下载。Python wheel 支持 CPython 3.10 及以上，Rust SDK 声明的最低 Rust 版本为 1.87。Release 附有跨渠道校验记录、SHA-256 清单、SBOM 与构建身份。
 
-**发布后构件审计发现，GitHub Release 与 PyPI 三平台同名 wheel 的 SHA-256 均不一致。** Windows 包内 CLI 的构建提交分别为 PyPI tag `6e9e862`、GitHub Release 派发提交 `49ae18e`。Python 安装请使用 PyPI wheel；来源身份与跨渠道字节校验由 PR [#43](https://github.com/coeasy/qianxing/pull/43) 增补，v0.4.2 已发布文件不能原位替换。详见[版本构件证据](../maturity/evidence/release-v0.4.2-publication-2026-11-25.json)。
+历史说明：v0.4.2 发布时曾发现 GitHub Release 与 PyPI 同名 wheel 不一致，该版本无法原位替换。v0.4.3 发布流程已加入 PyPI 文件回读、跨渠道校验与发布证据；本版安装请按上方官方渠道获取。v0.4.2 的历史审计记录见[版本构件证据](../maturity/evidence/release-v0.4.2-publication-2026-11-25.json)。
 
 ## 安装
 
@@ -21,7 +21,7 @@ Rust CLI 与 Python wheel 由 tag 发布流水线构建，并随 GitHub Release 
 预编译 Release 二进制无需 Rust 工具链，首次使用优先下载[对应平台的 `qx-cli`](https://github.com/coeasy/qianxing/releases/latest)。从源码仓库固定 tag 编译安装时，需要 Rust 工具链（本轮实测 `cargo 1.98.1` / `rustc 1.98.1`），命令可在仓库外执行：
 
 ```bash
-cargo install --git https://github.com/coeasy/qianxing --tag v0.4.2 --locked qx-cli
+cargo install --git https://github.com/coeasy/qianxing --tag v0.4.3 --locked qx-cli
 ```
 
 在仓库根目录开发时可用 `cargo install --path crates/qx-cli --locked`；完全离线且依赖缓存齐全时再加 `--offline`。当前没有 `cargo install qianxing` 的 crates.io 发布包。
@@ -69,7 +69,7 @@ qx-cli quickstart my-qx --strategy macd --html
 
 Paper 是单独的本地虚拟成交模型：买单按卖一价、卖单按买一价，按该档显示数量限量成交并按 client order id 顺序处理。它不模拟隐藏流动性、排队位置、交易所撮合延迟或市场冲击，也不与 Bar/L1/L2 回测撮合等价；`paper-check --json` 会在 `paper_check.execution_model` 中输出模型与限制，并在 `paper_risk_audit` 中只读汇总 Paper 账户已持久化的风控裁决（最多展示最近 100 条，定点原始值使用字符串）。这些裁决用于审计，不代表订单成交或盈亏。文件型 Paper EventLog 大小会显示在 `paper_risk_audit.storage_observation`；默认 1 GiB 起提示，可用 `QIANXING_EVENT_LOG_WARN_BYTES` 调整。SQLite/PostgreSQL 容量需由数据库侧监控；该命令不会自动轮转或删除日志。
 
-2026-11-22 的 Windows x64/MSVC 本地源码安装记录来自 0.4.0 候选快照：`cargo install --path ... --offline` 用时 **6 分 54 秒**，版本播报为 `0.4.0`，复用了工作区缓存且构建身份带 `dirty`。这只是历史开发构建读数，不代表 v0.4.2 的公开构件或干净环境安装；首次使用应优先走上方 GitHub Release 预编译二进制。该历史 binary 从仓库外运行 quickstart 成功，记录只证明当时的离线样例路径。
+2026-11-22 的 Windows x64/MSVC 本地源码安装记录来自 0.4.0 候选快照：`cargo install --path ... --offline` 用时 **6 分 54 秒**，版本播报为 `0.4.0`，复用了工作区缓存且构建身份带 `dirty`。这只是历史开发构建读数，不代表 v0.4.3 的公开构件或干净环境安装；首次使用应优先走上方 GitHub Release 预编译二进制。该历史 binary 从仓库外运行 quickstart 成功，记录只证明当时的离线样例路径。
 从仓库外启动时，`quickstart` 与上述六步得到相同的 `result_hash`。集成测试见 `crates/qx-cli/tests/quickstart_first_run.rs`。CLI 自带回测与 Paper 入口，跨语言策略和 CCXT worker 还需要 Python。
 
 **产物身份**：带可读本地数据集的 `init` 还会生成经 `project-manifest-v1` 校验的 `qianxing.project.json`；每次通过重放的回测除 RunManifest、summary、equity、fills 外，还会生成 `*.record.json`（RunRecord），对这四类文件逐个写入摘要。`report` 会按摘要指针读取 RunRecord、核对同轮 RunManifest 并重算每个产物摘要，缺失或被篡改即拒绝展示报告。
@@ -138,14 +138,14 @@ python -m venv .venv-qx
 激活后，从 PyPI 安装并检查原生扩展。成功时输出 `matched`。
 
 ```bash
-python -m pip install "qianxing==0.4.2"
+python -m pip install "qianxing==0.4.3"
 python -c "import qianxing as qx; print(qx.doctor()['native_extension_compatibility'])"
 ```
 
-使用 OKX 或 Bitget 公共行情时，运行 `python -m pip install "qianxing[ccxt]==0.4.2"`。A 股数据源使用 `python -m pip install "qianxing[a-share]==0.4.2"`。离线安装基础包时，从 Release 下载与本机匹配的 wheel。例如在 Windows x64 上，将 wheel 放入 `dist` 后执行以下命令。
+使用 OKX 或 Bitget 公共行情时，运行 `python -m pip install "qianxing[ccxt]==0.4.3"`。A 股数据源使用 `python -m pip install "qianxing[a-share]==0.4.3"`。离线安装基础包时，从 Release 下载与本机匹配的 wheel。例如在 Windows x64 上，将 wheel 放入 `dist` 后执行以下命令。
 
 ```bash
-python -m pip install --no-index dist/qianxing-0.4.2-cp310-abi3-win_amd64.whl
+python -m pip install --no-index dist/qianxing-0.4.3-cp310-abi3-win_amd64.whl
 ```
 
 PyO3 已启用 `abi3-py310`，wheel 以 `cp310-abi3` 标签构建。发布工作流每个平台/架构只需构建一份 wheel，可供 CPython 3.10 及更新版本安装；Windows、macOS、Linux 仍各自需要匹配的原生平台 wheel。CI 在 Python 3.10–3.13 上验证安装和回测。版本 tag 的完整门禁通过后，`python-wheels.yml` 使用 PyPI Trusted Publisher 自动上传构建产物；无需配置长期 PyPI token 或额外仓库变量。
