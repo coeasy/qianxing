@@ -126,15 +126,10 @@ pub(crate) fn run_multi_builtin_backtest(
     let reference_report = &app_run.reference.report;
     let attribution = &app_run.attribution;
     let leg_risk_versions = [
-        app_run.primary.risk_rule_set_version.as_str(),
-        app_run.reference.risk_rule_set_version.as_str(),
+        app_run.primary.risk_rule_set_version.clone(),
+        app_run.reference.risk_rule_set_version.clone(),
     ];
-    if leg_risk_versions
-        != [
-            risk_rule_set_versions[0].as_str(),
-            risk_rule_set_versions[1].as_str(),
-        ]
-    {
+    if leg_risk_versions != risk_rule_set_versions {
         return Err(format!(
             "多腿回测腿级生效风控规则集与运行时绑定不一致: legs={leg_risk_versions:?} expected={risk_rule_set_versions:?}"
         ));
