@@ -325,6 +325,7 @@ jobs:
           benchmarks.tests.test_source_fingerprint
           benchmarks.tests.test_compare_baseline
           benchmarks.tests.test_run_rust_bench
+          benchmarks.tests.test_select_criterion_profile
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
