@@ -21,15 +21,9 @@ use std::collections::VecDeque;
 const BPS_SCALE: i128 = 10_000;
 const DEFAULT_KELLY_LOOKBACK_BARS: usize = 60;
 
-fn minimum_history_bars(
-    kind: BuiltinStrategyKind,
-    slow_window: usize,
-    period: usize,
-    target_volatility: bool,
-    kelly_lookback_bars: Option<usize>,
-) -> usize {
+fn signal_history_bars(kind: BuiltinStrategyKind, slow_window: usize, period: usize) -> usize {
     use BuiltinStrategyKind::*;
-    let signal_bars = match kind {
+    match kind {
         SmaCross | EmaCross => slow_window + 1,
         // 26 根用于慢 EMA，至少还要 9 个 MACD 值计算 signal EMA，
         // 当前/上一根交叉判定再额外需要一根可见 Bar。
@@ -37,10 +31,33 @@ fn minimum_history_bars(
         Rsi | Bollinger | DonchianBreakout | Momentum | MeanReversion | AtrTrend | KeltnerTrend
         | VwapReversion | VolatilityBreakout | PairsArbitrage | CrossVenueArbitrage => period + 1,
         Grid | BasisArbitrage | SpotFuturesArbitrage => 1,
-    };
+    }
+}
+
+fn minimum_history_with_sizing(
+    signal_bars: usize,
+    period: usize,
+    target_volatility: bool,
+    kelly_lookback_bars: Option<usize>,
+) -> usize {
     signal_bars
         .max(if target_volatility { period + 1 } else { 1 })
         .max(kelly_lookback_bars.map_or(1, |lookback| lookback + 1))
+}
+
+fn minimum_history_bars(
+    kind: BuiltinStrategyKind,
+    slow_window: usize,
+    period: usize,
+    target_volatility: bool,
+    kelly_lookback_bars: Option<usize>,
+) -> usize {
+    minimum_history_with_sizing(
+        signal_history_bars(kind, slow_window, period),
+        period,
+        target_volatility,
+        kelly_lookback_bars,
+    )
 }
 
 mod config;
@@ -112,9 +129,14 @@ impl BuiltinStrategy {
     /// 该策略发出第一个信号所需的最少可见 Bar 数。历史上限与信号门槛共用这一份清单，
     /// 且只由上场的旋钮（或内核常数）决定：等一个不读周期的指标 = 白等。
     fn required_bars(&self) -> usize {
-        minimum_history_bars(
-            self.config.kind,
-            self.config.slow_window,
+        use BuiltinStrategyKind::*;
+        let signal_bars = match self.config.kind {
+            Grid => 1,
+            BasisArbitrage | SpotFuturesArbitrage => 1,
+            kind => signal_history_bars(kind, self.config.slow_window, self.config.period),
+        };
+        minimum_history_with_sizing(
+            signal_bars,
             self.config.period,
             self.config.target_volatility_bps.is_some(),
             self.config.target_kelly_fraction_bps.map(|_| {
