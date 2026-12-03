@@ -369,6 +369,8 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
                 }
                 if let Some(maximum) = parameter.maximum_inclusive {
                     bounds.push(format!("上界 ≤ {maximum}"));
+                } else {
+                    bounds.push("无显式上界".to_string());
                 }
                 if let Some(other) = parameter.exclusive_less_than.as_deref() {
                     bounds.push(format!("且 < `{other}`"));
