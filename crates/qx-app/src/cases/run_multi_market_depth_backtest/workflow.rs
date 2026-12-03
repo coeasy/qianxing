@@ -167,7 +167,11 @@ pub(super) fn run_inner_with_strategies(
                     target_volatility_bps: request.strategy.target_volatility_bps,
                     target_kelly_fraction_bps: request.strategy.target_kelly_fraction_bps,
                     kelly_lookback_bars: request.strategy.kelly_lookback_bars,
-                    allow_short: request.market_spec.product.supports_leverage(),
+                    allow_short: qx_core::short_selling_enabled(
+                        request.market_spec.product,
+                        request.order_policy.margin_mode,
+                        None,
+                    ),
                     primary_policy: request.order_policy,
                     ..BuiltinStrategyConfig::new(
                         request.strategy.kind,

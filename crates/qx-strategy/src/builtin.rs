@@ -21,6 +21,28 @@ use std::collections::VecDeque;
 const BPS_SCALE: i128 = 10_000;
 const DEFAULT_KELLY_LOOKBACK_BARS: usize = 60;
 
+fn minimum_history_bars(
+    kind: BuiltinStrategyKind,
+    slow_window: usize,
+    period: usize,
+    target_volatility: bool,
+    kelly_lookback_bars: Option<usize>,
+) -> usize {
+    use BuiltinStrategyKind::*;
+    let signal_bars = match kind {
+        SmaCross | EmaCross => slow_window + 1,
+        // 26 根用于慢 EMA，至少还要 9 个 MACD 值计算 signal EMA，
+        // 当前/上一根交叉判定再额外需要一根可见 Bar。
+        Macd => MACD_REQUIRED_BARS,
+        Rsi | Bollinger | DonchianBreakout | Momentum | MeanReversion | AtrTrend | KeltnerTrend
+        | VwapReversion | VolatilityBreakout | PairsArbitrage | CrossVenueArbitrage => period + 1,
+        Grid | BasisArbitrage | SpotFuturesArbitrage => 1,
+    };
+    signal_bars
+        .max(if target_volatility { period + 1 } else { 1 })
+        .max(kelly_lookback_bars.map_or(1, |lookback| lookback + 1))
+}
+
 mod config;
 pub use config::{BuiltinStrategyConfig, BuiltinStrategyKind};
 
@@ -90,36 +112,29 @@ impl BuiltinStrategy {
     /// 该策略发出第一个信号所需的最少可见 Bar 数。历史上限与信号门槛共用这一份清单，
     /// 且只由上场的旋钮（或内核常数）决定：等一个不读周期的指标 = 白等。
     fn required_bars(&self) -> usize {
-        use BuiltinStrategyKind::*;
-        let signal_bars = match self.config.kind {
-            SmaCross | EmaCross => self.config.slow_window + 1,
-            // 26 根用于慢 EMA，至少还要 9 个 MACD 值计算 signal EMA，
-            // 当前/上一根交叉判定再额外需要一根可见 Bar。
-            Macd => MACD_REQUIRED_BARS,
-            Rsi | Bollinger | DonchianBreakout | Momentum | MeanReversion | AtrTrend
-            | KeltnerTrend | VwapReversion | VolatilityBreakout | PairsArbitrage
-            | CrossVenueArbitrage => self.config.period + 1,
-            Grid => 1,
-            // 基差只看两条腿的当前价：腿没报到齐是预热未完（`basis_signal` 返回 `None`），
-            // 齐了就能判，与 `period` 无关。
-            BasisArbitrage | SpotFuturesArbitrage => 1,
-        };
-        signal_bars
-            .max(if self.config.target_volatility_bps.is_some() {
-                self.config.period + 1
-            } else {
-                1
-            })
-            .max(
+        minimum_history_bars(
+            self.config.kind,
+            self.config.slow_window,
+            self.config.period,
+            self.config.target_volatility_bps.is_some(),
+            self.config.target_kelly_fraction_bps.map(|_| {
                 self.config
-                    .target_kelly_fraction_bps
-                    .map(|_| {
-                        self.config
-                            .kelly_lookback_bars
-                            .unwrap_or(DEFAULT_KELLY_LOOKBACK_BARS)
-                    })
-                    .map_or(1, |lookback| lookback + 1),
-            )
+                    .kelly_lookback_bars
+                    .unwrap_or(DEFAULT_KELLY_LOOKBACK_BARS)
+            }),
+        )
+    }
+
+    /// Canonical warmup for checked-in signal defaults. Catalogs and onboarding use the
+    /// execution kernel calculation rather than maintaining a second formula.
+    pub fn default_minimum_history_bars(kind: BuiltinStrategyKind) -> usize {
+        minimum_history_bars(
+            kind,
+            BuiltinStrategyConfig::DEFAULT_SLOW_WINDOW,
+            BuiltinStrategyConfig::DEFAULT_PERIOD,
+            false,
+            None,
+        )
     }
 
     /// Minimum Bar count needed before this built-in strategy can make its first decision.

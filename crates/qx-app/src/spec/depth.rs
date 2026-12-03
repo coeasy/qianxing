@@ -463,16 +463,19 @@ impl DepthBacktestSpec {
         }
     }
 
-    /// 生效的允许做空：门面已判定就照用，否则按标的产品形态回落——衍生品允许，现货保守禁空。
+    /// 生效的允许做空：与运行时共用产品/保证金规则；现货 Cash 与未识别市场保守禁空。
     ///
     /// 这一格必须与 Bar 链同源（`BacktestSpec` 的同一回落规则）：两条链各自判一次，
     /// 同一份 `strategy.risk_rules` 就会得到两个 `rule_set_version`（V10 §4.2）。
     pub fn allow_short(&self) -> bool {
-        self.allow_short.unwrap_or_else(|| {
-            self.market_spec
-                .as_ref()
-                .is_some_and(|market| market.product.supports_leverage())
-        })
+        let Some(market) = self.market_spec.as_ref() else {
+            return false;
+        };
+        let margin_mode = self
+            .order_policy
+            .map(|policy| policy.margin_mode)
+            .unwrap_or_else(|| market.margin_mode_default());
+        qx_core::short_selling_enabled(market.product, margin_mode, self.allow_short)
     }
 
     /// 成本口径来源：显式旗标记 `cli-flag`，否则沿用门面解析出的来源标签。

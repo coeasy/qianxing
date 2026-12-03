@@ -301,11 +301,7 @@ fn run_backtest_inner_unchecked_with_details(
     } else {
         strategy_version(&spec.strategy)
     };
-    let allow_short = spec.allow_short.unwrap_or_else(|| {
-        spec.market_spec
-            .as_ref()
-            .is_some_and(|market| market.product.supports_leverage())
-    });
+    let allow_short = spec.allows_short();
     let engine = match spec.protective_exit {
         Some(policy) => BacktestEngine::new(config)
             .with_protective_exits(ProtectiveExitPolicy {

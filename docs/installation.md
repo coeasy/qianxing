@@ -4,6 +4,8 @@
 
 v0.4.3 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.3](https://pypi.org/project/qianxing/0.4.3/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.3](https://crates.io/crates/qx-sdk/0.4.3)，CLI 与 Web Console 从 [GitHub Release v0.4.3](https://github.com/coeasy/qianxing/releases/tag/v0.4.3) 下载。Python wheel 支持 CPython 3.10 及以上，Rust SDK 声明的最低 Rust 版本为 1.87。Release 附有跨渠道校验记录、SHA-256 清单、SBOM 与构建身份。
 
+v0.4.4 尚在发布候选阶段。当前可安装版本仍为 v0.4.3；候选范围见[发布说明](release-scope-0.4.4.md)。
+
 历史说明：v0.4.2 发布时曾发现 GitHub Release 与 PyPI 同名 wheel 不一致，该版本无法原位替换。v0.4.3 发布流程已加入 PyPI 文件回读、跨渠道校验与发布证据；本版安装请按上方官方渠道获取。v0.4.2 的历史审计记录见[版本构件证据](../maturity/evidence/release-v0.4.2-publication-2026-11-25.json)。
 
 ## 安装

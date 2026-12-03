@@ -81,10 +81,5 @@ pub(crate) fn risk_rule_source_label(configured: Option<&BacktestRiskRules>) -> 
 
 /// Match the legacy built-in backtest's no-config spot risk chain and audit version.
 pub(crate) fn backtest_risk_gate(spec: &BacktestSpec) -> RiskGate {
-    let allow_short = spec.allow_short.unwrap_or_else(|| {
-        spec.market_spec
-            .as_ref()
-            .is_some_and(|market| market.product.supports_leverage())
-    });
-    risk_gate_for(spec.risk_rules.as_ref(), allow_short)
+    risk_gate_for(spec.risk_rules.as_ref(), spec.allows_short())
 }
