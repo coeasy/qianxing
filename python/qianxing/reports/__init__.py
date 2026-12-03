@@ -42,6 +42,10 @@ from qianxing.reports.joint_account_html import (
     render_multi_account_joint_report_html,
     write_multi_account_joint_report_html,
 )
+from qianxing.reports.multi_account_html import (
+    render_multi_account_report_html,
+    write_multi_account_report_html,
+)
 
 __all__ = [
     "BacktestOutcome",
@@ -65,7 +69,9 @@ __all__ = [
     "read_multi_market_research_report_v1",
     "read_run_report_v1",
     "render_multi_account_joint_report_html",
+    "render_multi_account_report_html",
     "verify_depth_run",
     "verify_run",
     "write_multi_account_joint_report_html",
+    "write_multi_account_report_html",
 ]

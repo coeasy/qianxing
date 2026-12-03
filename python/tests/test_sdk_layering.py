@@ -57,6 +57,8 @@ SUB_NAMESPACE_ONLY = {
     "reports": (
         "render_multi_account_joint_report_html",
         "write_multi_account_joint_report_html",
+        "render_multi_account_report_html",
+        "write_multi_account_report_html",
     ),
     # 引导式研究是实验层用法，不进顶层稳定面。
     "experiments": (

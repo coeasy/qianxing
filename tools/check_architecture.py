@@ -29544,6 +29544,8 @@ PY_LAYER_SUB_NAMESPACE_ONLY = {
     "reports": (
         "render_multi_account_joint_report_html",
         "write_multi_account_joint_report_html",
+        "render_multi_account_report_html",
+        "write_multi_account_report_html",
     ),
     "strategy": (
         "SCHEMA_VERSION",
