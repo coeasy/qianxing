@@ -222,6 +222,7 @@ pub struct MultiBuiltinBacktestRuntimeBindings<'a> {
     pub primary_cash: Money,
     pub reference_cash: Money,
     pub risk_rule_set_version: String,
+    pub risk_rule_set_versions: [String; 2],
     pub risk_source: &'static str,
     pub cost_source: String,
     pub fill_model_name: &'static str,
@@ -310,7 +311,33 @@ pub fn multi_builtin_backtest_bindings_from_runtime(
     let volume_participation_bps = input
         .runtime
         .and_then(|config| config.strategy.max_bar_volume_participation_bps);
-    let risk_rule_set_version = risk_binding.gate().rule_set().version().to_string();
+    let risk_rule_set_versions = std::array::from_fn(|index| {
+        let market = input.market_specs[index];
+        let margin_model = input.margin_models[index];
+        let allow_short = market.is_some_and(|market| {
+            let margin_mode = match margin_model {
+                Some(qx_app::BacktestMarginConfig::NoMargin) => qx_core::MarginMode::Cash,
+                _ => market.margin_mode_default(),
+            };
+            qx_core::short_selling_enabled(
+                market.product,
+                margin_mode,
+                Some(risk_binding.allow_short),
+            )
+        });
+        crate::risk_host::strategy_risk_gate(risk_binding.rules.as_ref(), allow_short)
+            .rule_set()
+            .version()
+            .to_string()
+    });
+    let risk_rule_set_version = if risk_rule_set_versions[0] == risk_rule_set_versions[1] {
+        risk_rule_set_versions[0].clone()
+    } else {
+        format!(
+            "multi-leg-v1[primary={},reference={}]",
+            risk_rule_set_versions[0], risk_rule_set_versions[1]
+        )
+    };
     let cost_source = costs.source();
     let app_inputs = qx_app::MultiBuiltinBacktestInputs {
         strategy,
@@ -333,6 +360,7 @@ pub fn multi_builtin_backtest_bindings_from_runtime(
         primary_cash,
         reference_cash,
         risk_rule_set_version,
+        risk_rule_set_versions,
         risk_source: risk_binding.source(),
         cost_source,
         fill_model_name: primary_fill.name,
