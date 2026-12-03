@@ -200,7 +200,10 @@ fn backtest_outcome_reports_the_exact_executed_risk_policy_version() {
     );
 
     spec.allow_short = Some(true);
-    assert_eq!(run(&spec, "short"), "conservative-default-v1");
+    assert_eq!(
+        run(&spec, "short"),
+        "conservative-default-v1+implicit-no-short"
+    );
 
     spec.allow_short = Some(false);
     spec.risk_rules = Some(BacktestRiskRules {

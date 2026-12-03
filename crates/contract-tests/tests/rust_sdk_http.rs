@@ -29,7 +29,7 @@ fn rust_sdk_connects_to_real_api_over_loopback() {
     assert!((400..500).contains(&invalid.status), "{}", invalid.body);
     let client = RemoteApiClient::new(transport);
     let recipes = client.builtin_strategy_recipes().unwrap();
-    assert_eq!(recipes["schema_version"], 2);
+    assert_eq!(recipes["schema_version"], 3);
     assert!(recipes["recipes"]
         .as_array()
         .unwrap()
@@ -88,7 +88,7 @@ fn rust_sdk_mtls_authenticates_server_and_maps_client_identity() {
     )
     .builtin_strategy_recipes()
     .unwrap();
-    assert_eq!(recipes["schema_version"], 2);
+    assert_eq!(recipes["schema_version"], 3);
     let command = ControlCommand {
         command_id: 1,
         request_id: "mtls-sdk-test".into(),

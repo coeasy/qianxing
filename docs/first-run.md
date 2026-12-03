@@ -6,6 +6,8 @@
 
 v0.4.3 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.3](https://pypi.org/project/qianxing/0.4.3/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.3](https://crates.io/crates/qx-sdk/0.4.3)，CLI 与 Web Console 从 [GitHub Release v0.4.3](https://github.com/coeasy/qianxing/releases/tag/v0.4.3) 下载。本文中的 Python quickstart、多交易所样例、本地 Paper 首跑和 Console 教学回测均已包含在 v0.4.3 发布件中。
 
+v0.4.4 目前是未发布候选；本指南仍以 v0.4.3 正式安装包为准。候选版策略目录和做空默认规则的范围见[发布记录](release-scope-0.4.4.md)。
+
 历史说明：v0.4.2 曾发现 GitHub Release 与 PyPI wheel 的 SHA-256 不一致。v0.4.3 发布时增加了 PyPI 文件回读、跨渠道校验和发布证据；v0.4.2 的差异记录见[历史发布证据](../maturity/evidence/release-v0.4.2-publication-2026-11-25.json)。
 
 > 标注口径：**【已实现】**= 命令在当前工作树里可执行，且行为由常驻用例或门禁钉住；

@@ -821,12 +821,15 @@ def _run_quickstart(args: argparse.Namespace) -> tuple[int, dict[str, Any] | Non
             args.days,
             args.timeframe,
             args.as_of_ms,
-            args.strategy,
         )
-    ) or args.force:
+    ):
         raise ValueError(
-            "--exchange/--instrument/--days/--timeframe/--strategy/--force require --profile ccxt"
+            "--exchange/--market-type/--instrument/--days/--timeframe/--as-of-ms require --profile ccxt"
         )
+    if args.strategy is not None:
+        raise ValueError("--strategy requires --profile builtin or --profile ccxt")
+    if args.force:
+        raise ValueError("--force is available for builtin, ccxt, and multi-venue quickstart profiles")
     rows = 600 if args.rows is None else args.rows
     formats = "html" if args.format is None else args.format
     created = init_strategy_project(args.directory, demo=True, rows=rows)

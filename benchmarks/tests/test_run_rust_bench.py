@@ -90,6 +90,22 @@ class CriterionPlanTests(unittest.TestCase):
         self.assertEqual(selected, "pr-strategy")
         required, commands = criterion_plan("cargo", selected)
         self.assertEqual(required, set())
+
+    def test_application_workflow_changes_use_paired_workloads_without_core_criterion(self) -> None:
+        selected = criterion_profile_for_changed_files(
+            [
+                "crates/qx-api/src/app_strategy_selection_tests.rs",
+                "crates/qx-app/src/strategy_recipe.rs",
+                "crates/qx-cli/src/init_guidance.rs",
+                "crates/qx-sdk/README.md",
+                "crates/qx-service/src/backtest_bindings.rs",
+                "crates/qx-strategy/src/builtin.rs",
+                "crates/contract-tests/tests/rust_sdk_http.rs",
+            ]
+        )
+        self.assertEqual(selected, "pr-strategy")
+        required, commands = criterion_plan("cargo", selected)
+        self.assertEqual(required, set())
         self.assertEqual(commands, [])
 
     def test_shared_inputs_or_core_changes_include_the_shared_dependency_suite(self) -> None:

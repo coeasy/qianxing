@@ -107,6 +107,7 @@ pub(crate) fn run_multi_builtin_backtest(
         primary_cash,
         reference_cash,
         risk_rule_set_version,
+        risk_rule_set_versions,
         risk_source,
         cost_source,
         fill_model_name,
@@ -124,16 +125,13 @@ pub(crate) fn run_multi_builtin_backtest(
     let primary_report = &app_run.primary.report;
     let reference_report = &app_run.reference.report;
     let attribution = &app_run.attribution;
-    let leg_risk_versions = vec![
+    let leg_risk_versions = [
         app_run.primary.risk_rule_set_version.clone(),
         app_run.reference.risk_rule_set_version.clone(),
     ];
-    if leg_risk_versions
-        .iter()
-        .any(|version| version != &risk_rule_set_version)
-    {
+    if leg_risk_versions != risk_rule_set_versions {
         return Err(format!(
-            "多腿回测腿级生效风控规则集与产物声明不一致: legs={leg_risk_versions:?} declared={risk_rule_set_version}"
+            "多腿回测腿级生效风控规则集与运行时绑定不一致: legs={leg_risk_versions:?} expected={risk_rule_set_versions:?}"
         ));
     }
     let combined_return_bps = attribution.combined_return_bps;

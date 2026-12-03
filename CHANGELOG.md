@@ -2,7 +2,8 @@
 
 逐轮执行记录按版本分片保存，内容沿用原有条目。按版本查看：
 
-- [0.4.3 发布候选范围（尚未发布）](docs/release-scope-0.4.3.md)
+- [0.4.4 发布候选范围（尚未发布）](docs/release-scope-0.4.4.md)
+- [0.4.3 正式版与验收记录](docs/release-scope-0.4.3.md) · [GitHub Release](https://github.com/coeasy/qianxing/releases/tag/v0.4.3)
 - [0.4.2 正式版与发布验收](docs/release-scope-0.4.2.md)
 
 - [近期记录（2026-10-11 至 2026-10-10）](docs/changelog/current.md)

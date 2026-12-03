@@ -16,7 +16,7 @@ struct CurlAppTransportOptions {
     std::string ca_bundle_path;
     std::string client_certificate_path;
     std::string client_key_path;
-    std::string user_agent = "Qianxing-Cpp-SDK/0.4.3";
+    std::string user_agent = "Qianxing-Cpp-SDK/0.4.4";
     long timeout_ms = 30000;
     long connect_timeout_ms = 5000;
     std::size_t max_response_bytes = 16U * 1024U * 1024U;

@@ -131,9 +131,17 @@ def criterion_profile_for_changed_files(changed_files: Iterable[str]) -> str:
         if len(parts := path.split("/")) >= 3 and parts[0] == "crates"
     }
     # These packages have no Criterion groups of their own. If a PR only
-    # changes these packages (including a CLI + strategy integration change),
+    # changes these packages (including SDK docs and contract-test changes),
     # retain paired application workloads without timing unrelated hot paths.
-    if changed_crates and changed_crates <= {"qx-cli", "qx-strategy"}:
+    if changed_crates and changed_crates <= {
+        "qx-api",
+        "qx-app",
+        "qx-cli",
+        "qx-sdk",
+        "qx-service",
+        "qx-strategy",
+        "contract-tests",
+    }:
         return "pr-strategy" if "qx-strategy" in changed_crates else "pr-cli"
     if len(changed_crates) == 1:
         package = next(iter(changed_crates))

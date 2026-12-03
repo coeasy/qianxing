@@ -363,25 +363,30 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
         .iter()
         .map(|parameter| {
             if parameter.configurable {
-                let minimum = parameter
-                    .minimum_inclusive
-                    .map(|value| format!("下界 ≥ {value}"))
-                    .unwrap_or_else(|| "按内核校验".to_string());
-                let maximum = parameter
-                    .maximum_inclusive
-                    .map(|value| format!("上界 ≤ {value}"))
-                    .or_else(|| {
-                        parameter
-                            .exclusive_less_than
-                            .as_deref()
-                            .map(|other| format!("且 < `{other}`"))
-                    })
-                    .unwrap_or_else(|| "无显式上界".to_string());
+                let mut bounds = Vec::new();
+                if let Some(minimum) = parameter.minimum_inclusive {
+                    bounds.push(format!("下界 ≥ {minimum}"));
+                }
+                if let Some(maximum) = parameter.maximum_inclusive {
+                    bounds.push(format!("上界 ≤ {maximum}"));
+                }
+                if let Some(other) = parameter.exclusive_less_than.as_deref() {
+                    bounds.push(format!("且 < `{other}`"));
+                }
+                if bounds.is_empty() {
+                    bounds.push("按内核校验".to_string());
+                }
                 format!(
-                    "`{}` {minimum}；{maximum}（默认 {} {}）",
+                    "`{}` {}（默认 {} {}）{}",
                     parameter.config_key.as_deref().unwrap_or(&parameter.name),
+                    bounds.join("；"),
                     parameter.default_value,
-                    parameter.unit
+                    parameter.unit,
+                    if parameter.maximum_inclusive.is_none() {
+                        "；无显式上界"
+                    } else {
+                        ""
+                    }
                 )
             } else {
                 format!(
@@ -438,23 +443,48 @@ fn builtin_strategy_assumptions(name: &str, runtime: &RuntimeConfig) -> Option<S
             "风险规则：未配置账户级自定义数量/名义额上限；运行时仍执行默认不变式与 reduce-only 检查。".into()
         });
     let short_policy = match runtime.strategy.allow_short {
-        Some(true) => "允许建立空头（仍受账户风控与产品规则约束）".to_string(),
+        Some(true) => "配置请求允许建立空头；Cash 模式仍强制禁止，其他情况继续受账户风控与产品规则约束".to_string(),
         Some(false) => "禁止建立空头".to_string(),
         None => {
-            "未显式设置 allow_short；按产品默认值决定（现货/杠杆禁空，衍生品允许双向）".to_string()
+            "未显式设置 allow_short；现货 Cash 与 Margin 默认禁空，Margin 需显式开启并满足账户借币/借券能力；永续/交割合约仅在非 Cash 模式且未被风险规则禁止时默认允许双向".to_string()
         }
     };
     let guidance = kind.research_limitations().join("；");
     let market_suitability = recipe.market_suitability.join("；");
+    let product_timeframe_scope = recipe.product_timeframe_scope.join("；");
     let risk_guidance = recipe.risk_notes.join("；");
     let validation_guidance = recipe.validation_notes.join("；");
     let live_restrictions = recipe.live_use_restrictions.join("；");
+    let short_conditions = recipe.short_conditions.join("；");
+    let example_data_requirements = recipe.example_data_requirements.join("；");
 
     Some(format!(
-        "- 策略：**{}**（`{}`，类别 `{}`）。\n- 数据范围：`{}`；市场适用性：{market_suitability}\n- 预热：至少 **{warmup} 根 Bar** 后才可能产生首个信号；不足时不会提前交易。\n- {parameters}\n- 参数边界（不是收益建议）：{parameter_constraints}\n- {data}\n- {sizing}\n- 撮合模型：`{fill_model}`。OHLCV 回测不会重建盘口队列或深度。\n- {costs}\n- {risk}\n- 风险说明：{risk_guidance}\n- 空头规则：{short_policy}。\n- 策略限制：{guidance}\n- 验证要求：{validation_guidance}\n- 禁止实盘条件：{live_restrictions}\n- 策略只产生目标信号；费用、仓位、风险和成交由运行配置与执行模型分别决定。回测结果受数据区间、参数、成本规则、撮合模型和风控配置影响；比较策略时先固定这些输入，并以 RunManifest、RunRecord 与成交明细为准。",
-        kind.description(),
-        kind.name(),
-        kind.research_family(),
-        recipe.market_scope,
+        "- 策略：**{strategy_description}**（`{strategy_name}`，类别 `{family}`）。\n- 数据范围：`{market_scope}`；市场适用性：{market_suitability}\n- 产品/周期边界：{product_timeframe_scope}\n- 预热：配方默认至少 **{recipe_warmup} 根 Bar**；当前项目参数至少 **{warmup} 根 Bar** 后才可能产生首个信号，不足时不会提前交易。{warmup_rule}\n- {parameters}\n- 参数边界（不是收益建议）：{parameter_constraints}\n- {data}\n- {sizing}\n- 目标仓位规则：{target_position_rule}\n- 空头规则：{short_policy}；开空前提：{short_conditions}\n- 退出/保护意图：{exit_protection_intent}\n- 示例数据要求：{example_data_requirements}\n- 可复制入口：`{runnable_entry}`\n- 撮合模型：`{fill_model}`。OHLCV 回测不会重建盘口队列或深度。\n- {costs}\n- {risk}\n- 风险说明：{risk_guidance}\n- 策略限制：{guidance}\n- 验证要求：{validation_guidance}\n- 禁止实盘条件：{live_restrictions}\n- 策略只产生目标信号；费用、仓位、风险和成交由运行配置与执行模型分别决定。回测结果受数据区间、参数、成本规则、撮合模型和风控配置影响；比较策略时先固定这些输入，并以 RunManifest、RunRecord 与成交明细为准。",
+        strategy_description = kind.description(),
+        strategy_name = kind.name(),
+        family = kind.research_family(),
+        market_scope = recipe.market_scope,
+        market_suitability = market_suitability,
+        product_timeframe_scope = product_timeframe_scope,
+        recipe_warmup = recipe.minimum_history_bars,
+        warmup = warmup,
+        warmup_rule = recipe.warmup_rule,
+        parameters = parameters,
+        parameter_constraints = parameter_constraints,
+        data = data,
+        sizing = sizing,
+        target_position_rule = recipe.target_position_rule,
+        short_policy = short_policy,
+        short_conditions = short_conditions,
+        exit_protection_intent = recipe.exit_protection_intent,
+        example_data_requirements = example_data_requirements,
+        runnable_entry = recipe.runnable_entry,
+        fill_model = fill_model,
+        costs = costs,
+        risk = risk,
+        risk_guidance = risk_guidance,
+        guidance = guidance,
+        validation_guidance = validation_guidance,
+        live_restrictions = live_restrictions,
     ))
 }

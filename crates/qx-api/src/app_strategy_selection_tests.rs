@@ -37,7 +37,7 @@ fn http_strategy_recipes_are_versioned_and_expose_actionable_defaults_and_guards
         ApiService::new(ApiState::default()).handle("GET", "/app/strategy-recipes", "", 0);
     assert_eq!(response.status, 200, "{}", response.body);
     let catalog: Value = serde_json::from_str(&response.body).unwrap();
-    assert_eq!(catalog["schema_version"], 2);
+    assert_eq!(catalog["schema_version"], 3);
     let recipes = catalog["recipes"].as_array().unwrap();
     assert_eq!(recipes.len(), 17);
     let macd = recipes

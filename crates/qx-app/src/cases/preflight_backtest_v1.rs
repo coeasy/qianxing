@@ -169,9 +169,7 @@ fn preflight_inner(
     }
     let strategy_history = strategies
         .iter()
-        .map(|strategy| {
-            minimum_history_bars(strategy, &requested, spec.allow_short.unwrap_or(false))
-        })
+        .map(|strategy| minimum_history_bars(strategy, &requested, spec.allows_short()))
         .collect::<Result<Vec<_>, _>>()?;
     let short_strategies: Vec<_> = strategy_history
         .iter()

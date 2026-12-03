@@ -108,6 +108,21 @@ impl BacktestSpec {
             protective_exit: None,
         }
     }
+
+    /// Resolve short permission from the market's product and default margin mode.
+    /// Missing market identity fails closed. A missing tiered-margin model does not
+    /// turn a derivative's Cross account into Cash; it only changes margin calculation.
+    pub fn allows_short(&self) -> bool {
+        let Some(market) = self.market_spec.as_ref() else {
+            return false;
+        };
+        qx_core::short_selling_enabled(
+            market.product,
+            market.margin_mode_default(),
+            self.allow_short,
+        )
+    }
+
     /// 形状自检。**只查"这份 spec 自己站不站得住"**，不碰磁盘。
     pub fn validate(&self) -> Result<(), AppError> {
         super::backtest_validation::validate(self)

@@ -4,6 +4,8 @@
 
 确定性量化交易与回测内核 · 多交易所 · 多数据源 · 多账户 · 多策略 · 多语言策略
 
+当前正式版为 **v0.4.3**；**v0.4.4** 正在收敛策略首跑指南和跨产品做空默认规则，尚未发布。候选内容与发布边界见[0.4.4 发布范围](docs/release-scope-0.4.4.md)。
+
 ---
 
 ## 安装后运行第一个回测
@@ -11,7 +13,7 @@
 只体验回测与离线图表：
 
 ```bash
-python -m pip install "qianxing==0.4.2"
+python -m pip install "qianxing==0.4.3"
 qianxing quickstart ./qianxing-demo
 ```
 
@@ -29,7 +31,7 @@ qianxing project report ./my-strategy
 
 初始化会生成可编辑的 Python 策略和离线样例数据；报告命令使用最近一次运行，若该次运行失败会提示检查，不会回退旧结果。成功运行后可打开生成的 HTML。参数实验、真实数据接入和逐步排障见[首跑指南](docs/first-run.md)。
 
-从包含此改进的源码构建的 Python wheel 还可直接使用内置策略命令，无须单独安装 `qx-cli`：
+Python wheel 可直接使用内置策略命令，无须单独安装 `qx-cli`：
 
 ```bash
 qianxing strategy list
@@ -37,7 +39,7 @@ qianxing strategy init sma_cross ./sma.runtime.json --signal-knob fast_window=8 
 qianxing strategy backtest ./sma.runtime.json ./qianxing.bar-frame.example.json
 ```
 
-Python 入口显式使用 wheel 内 `qx-cli`，并先核对其准确版本、平台和 schema 身份；缺失或不匹配时停止并给出诊断，不会改用 PATH 上的另一个版本。此入口属于 v0.4.3 候选改进，尚未包含在已发布的 v0.4.2 wheel 中。
+Python 入口显式使用 wheel 内 `qx-cli`，并先核对其准确版本、平台和 schema 身份；缺失或不匹配时停止并给出诊断，不会改用 PATH 上的另一个版本。该入口已包含在 v0.4.3 发布 wheel 中。
 
 Python CLI 还可用单条命令从内置策略开始完成离线回测、HTML 图表与证据包：
 
@@ -45,20 +47,20 @@ Python CLI 还可用单条命令从内置策略开始完成离线回测、HTML �
 qianxing quickstart ./macd-demo --profile builtin --strategy macd
 ```
 
-该 profile 默认使用 MACD 和内置样例行情，不连接交易所、不读取凭据、不下单；自定义 Python 策略仍使用默认的 `sample` profile。此能力同属 v0.4.3 候选。
+该 profile 默认使用 MACD 和内置样例行情，不连接交易所、不读取凭据、不下单；自定义 Python 策略仍使用默认的 `sample` profile。该能力已包含在 v0.4.3 发布件中。
 
 使用 OKX 或 Bitget 的公开行情时，安装同版本的 CCXT 可选依赖。wheel 包含匹配的 Rust CLI，使用当前 Python 环境下载行情、运行回测并生成 HTML 报告。
 
 ```bash
-python -m pip install "qianxing[ccxt]==0.4.2"
+python -m pip install "qianxing[ccxt]==0.4.3"
 qianxing quickstart ./qianxing-okx --profile ccxt --exchange okx --days 30 --timeframe 1h
 ```
 
-v0.4.2 的 Python wheel → 真实公共行情 → 回测 → HTML 报告链路已通过 [CI #850（30/30）](https://github.com/coeasy/qianxing/actions/runs/45466193593) 和 [OKX/Bitget 公共行情验收 #140](https://github.com/coeasy/qianxing/actions/runs/45466194122)：两家均获取 180 天 15 分钟 K 线（各 17,280 根、零缺失间隔），生成 HTML/SVG 报告；无拒单、无账户凭据、无订单提交。完整参数、Python 策略与分步数据工作流见[首跑指南](docs/first-run.md)。
+v0.4.2 的 Python wheel 公共行情验收是历史记录：[CI #850（30/30）](https://github.com/coeasy/qianxing/actions/runs/45466193593) 和 [OKX/Bitget 公共行情验收 #140](https://github.com/coeasy/qianxing/actions/runs/45466194122) 覆盖了 180 天 15 分钟公共行情到报告路径。当前安装方式和已发布能力见[首跑指南](docs/first-run.md)。
 
 **发布后构件复核发现，GitHub Release 与 PyPI 上三平台同名 wheel 的 SHA-256 均不同；Windows wheel 内 CLI 分别标识 tag 提交 `6e9e862` 与发布派发提交 `49ae18e`。** PyPI provenance 证明发布身份，不证明跨渠道字节一致。PR [#43](https://github.com/coeasy/qianxing/pull/43) 增加来源身份和 wheel 字节对齐门禁；已发布的 v0.4.2 附件不能原位替换。完整证据见[发布记录](maturity/evidence/release-v0.4.2-publication-2026-11-25.json)。
 
-Rust 工程可在 Cargo.toml 中添加 `qx-sdk = "0.4.2"`，或在独立示例目录运行 `cargo run --locked --release`，使用教学行情校验数据、回测并复核产物。[crates.io 安装包](https://crates.io/crates/qx-sdk/0.4.2) · [可运行示例](examples/rust-sdk-quickstart/README.md)
+Rust 工程可在 Cargo.toml 中添加 `qx-sdk = "0.4.3"`，或在独立示例目录运行 `cargo run --locked --release`，使用教学行情校验数据、回测并复核产物。[crates.io 安装包](https://crates.io/crates/qx-sdk/0.4.3) · [可运行示例](examples/rust-sdk-quickstart/README.md)
 
 Rust 集成方可以从 [`qx-sdk` 包级快速接入指南](crates/qx-sdk/README.md)开始：单一依赖、数据输入合同、预检、回测和产物复核。
 
@@ -147,22 +149,22 @@ Python 策略的未来数据扰动与预热长度敏感性检查见[策略偏差
 只体验回测与离线图表：
 
 ```bash
-python -m pip install "qianxing==0.4.2"
+python -m pip install "qianxing==0.4.3"
 qianxing quickstart ./qianxing-demo
 ```
 
-上面的命令使用当前已发布的 v0.4.2 和离线教学行情。若要使用 OKX、Binance 或 Bitget 的公开行情，安装同版本的 `ccxt` extra 即可；wheel 自带匹配的 Rust CLI，不必另装 Rust 或 CLI：
+上面的命令使用当前已发布的 v0.4.3 和离线教学行情。若要使用 OKX、Binance 或 Bitget 的公开行情，安装同版本的 `ccxt` extra 即可；wheel 自带匹配的 Rust CLI，不必另装 Rust 或 CLI：
 
 ```bash
-python -m pip install "qianxing[ccxt]==0.4.2"
+python -m pip install "qianxing[ccxt]==0.4.3"
 qianxing quickstart ./qianxing-okx --profile ccxt --exchange okx --days 30 --timeframe 1h
 ```
 
-当前源码已支持 Binance 现货匿名公共行情入口：`--market-type spot` 默认使用 `BTC/USDT.BINANCE`，不会读取账户密钥、调用私有 API 或提交订单。已发布的 v0.4.2 不含该参数；需要从包含该改动的源码构建使用，或等待后续版本发布。
+v0.4.3 已支持 Binance 现货匿名公共行情入口：`--market-type spot` 默认使用 `BTC/USDT.BINANCE`，不会读取账户密钥、调用私有 API 或提交订单。
 
-v0.4.2 发布版的 Python wheel → 真实公共行情 → 回测 → HTML 报告链路已通过 [CI #850（30/30）](https://github.com/coeasy/qianxing/actions/runs/45466193593) 和 [OKX/Bitget 公共行情验收 #140](https://github.com/coeasy/qianxing/actions/runs/45466194122)：两家均获取 180 天 15 分钟 K 线（各 17,280 根、零缺失间隔），生成 HTML/SVG 报告；无拒单、无账户凭据、无订单提交。完整参数、Python 策略与分步数据工作流见[首跑指南](docs/first-run.md)。
+v0.4.2 的公共行情验收历史见上文；当前各入口的稳定版安装与使用方式见[首跑指南](docs/first-run.md)。
 
-Rust 应用可从 crates.io 使用已发布的 `qx-sdk = "0.4.2"`；独立快速入门可直接从 registry 构建运行，源码 Git 消费路径另由独立脚本验收。完整集成示例见 [qx-sdk](https://crates.io/crates/qx-sdk) 与[包级快速接入指南](crates/qx-sdk/README.md)。
+Rust 应用可从 crates.io 使用已发布的 `qx-sdk = "0.4.3"`；独立快速入门可直接从 registry 构建运行，源码 Git 消费路径另由独立脚本验收。完整集成示例见 [qx-sdk](https://crates.io/crates/qx-sdk) 与[包级快速接入指南](crates/qx-sdk/README.md)。
 
 下面这段是可复制的常用链路示例，写法是在**源码仓库里**直接用 cargo 跑；已经按[安装指南](docs/installation.md)装好的人会
 得到同名 binary，把 `cargo run -p qx-cli -- ` 换成 `qx-cli ` 即可，参数与行为完全一致（同一份 clap 命令表）。
@@ -175,7 +177,7 @@ Rust 应用可从 crates.io 使用已发布的 `qx-sdk = "0.4.2"`；独立快速
 cargo build --release
 
 # Rust CLI 安装方式：从源码仓库固定 tag 编译安装；也可直接下载 GitHub Release 的平台二进制
-cargo install --git https://github.com/coeasy/qianxing --tag v0.4.2 --locked qx-cli
+cargo install --git https://github.com/coeasy/qianxing --tag v0.4.3 --locked qx-cli
 
 # 运行端到端演示（含确定性自校验）
 cargo run -p qx-cli --release
@@ -383,7 +385,7 @@ Linux 本机补充验收：
 
 历史验收当时的交付边界是本机可重放的研究/回测与 Paper 工作流，以及 Linux/Windows 候选构建和 PostgreSQL/NATS 集成路径。该快照中的 CI、候选预检和逻辑审计链接仅说明对应提交的测试结果；不能再据此说正式发布尚未发生。
 
-v0.4.2 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.2](https://pypi.org/project/qianxing/0.4.2/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.2](https://crates.io/crates/qx-sdk/0.4.2)，CLI 与 Web Console 从 [GitHub Release v0.4.2](https://github.com/coeasy/qianxing/releases/tag/v0.4.2) 下载。三平台发布文件与流水线记录见[发布验收](https://github.com/coeasy/qianxing/actions/runs/45554760818)。`quickstart --profile paper` 是 tag 后加入的首跑入口；它尚未包含在 v0.4.2 的 CLI 和 wheel 中，需从当前源码运行，或等待后续版本。
+v0.4.3 回测 / Paper 正式版已发布。Python 使用 [PyPI 的 qianxing 0.4.3](https://pypi.org/project/qianxing/0.4.3/)，Rust 工程使用 [crates.io 的 qx-sdk 0.4.3](https://crates.io/crates/qx-sdk/0.4.3)，CLI 与 Web Console 从 [GitHub Release v0.4.3](https://github.com/coeasy/qianxing/releases/tag/v0.4.3) 下载。v0.4.2 的发布记录作为历史证据保留；当前候选版尚未发布。
 
 运行时插件目前只支持启动期静态装配，不支持动态加载或热替换。Paper 成交与 Bar、Tick、订单簿回测使用各自的数据档位内核；共享风控与归约规则不表示撮合实现相同。详细能力、限制和各项证据请查阅能力目录与成熟度台账。
 ## 许可
