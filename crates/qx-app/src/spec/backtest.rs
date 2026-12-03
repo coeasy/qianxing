@@ -2,7 +2,7 @@ use super::{
     AppError, AppErrorCategory, BacktestMarginConfig, BuiltinStrategySpec, PortfolioBacktestConfig,
     ProtectiveExitSpec, BACKTEST_SPEC_SCHEMA_VERSION,
 };
-use qx_core::{ExactDecimal, MakerTakerFeeSchedule, MarginMode, TradingInstrumentSpec};
+use qx_core::{ExactDecimal, MakerTakerFeeSchedule, TradingInstrumentSpec};
 use qx_xingban::{AshareRuleConfig, ExecutionCostRules};
 use serde::{Deserialize, Serialize};
 /// `RunBacktest` 的输入。
@@ -109,18 +109,18 @@ impl BacktestSpec {
         }
     }
 
-    /// Resolve short permission with the same product/margin rules used by runtime.
-    /// Missing market identity and Cash mode fail closed; spot margin requires an
-    /// explicit permission in addition to a margin-capable market spec.
+    /// Resolve short permission from the market's product and default margin mode.
+    /// Missing market identity fails closed. A missing tiered-margin model does not
+    /// turn a derivative's Cross account into Cash; it only changes margin calculation.
     pub fn allows_short(&self) -> bool {
         let Some(market) = self.market_spec.as_ref() else {
             return false;
         };
-        let margin_mode = match self.margin_model.as_ref() {
-            Some(super::BacktestMarginConfig::NoMargin) => MarginMode::Cash,
-            _ => market.margin_mode_default(),
-        };
-        qx_core::short_selling_enabled(market.product, margin_mode, self.allow_short)
+        qx_core::short_selling_enabled(
+            market.product,
+            market.margin_mode_default(),
+            self.allow_short,
+        )
     }
 
     /// 形状自检。**只查"这份 spec 自己站不站得住"**，不碰磁盘。

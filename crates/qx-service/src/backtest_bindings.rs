@@ -313,15 +313,10 @@ pub fn multi_builtin_backtest_bindings_from_runtime(
         .and_then(|config| config.strategy.max_bar_volume_participation_bps);
     let risk_rule_set_versions = std::array::from_fn(|index| {
         let market = input.market_specs[index];
-        let margin_model = input.margin_models[index];
         let allow_short = market.is_some_and(|market| {
-            let margin_mode = match margin_model {
-                Some(qx_app::BacktestMarginConfig::NoMargin) => qx_core::MarginMode::Cash,
-                _ => market.margin_mode_default(),
-            };
             qx_core::short_selling_enabled(
                 market.product,
-                margin_mode,
+                market.margin_mode_default(),
                 Some(risk_binding.allow_short),
             )
         });
