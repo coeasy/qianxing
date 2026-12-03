@@ -15637,6 +15637,24 @@ def release_supply_chain_check() -> None:
         if "quality-gates" not in section and name != "publish-github-release"
     ]
     github_publish_job = release_job_sections["publish-github-release"]
+
+    def release_calls_name_the_repository(section: str) -> bool:
+        lines = section.splitlines()
+        repo_flag = '--repo "$GITHUB_REPOSITORY"'
+        return all(
+            repo_flag in line
+            or (
+                line.rstrip().endswith(chr(92))
+                and index + 1 < len(lines)
+                and repo_flag in lines[index + 1]
+            )
+            for index, line in enumerate(lines)
+            if "gh release " in line
+        )
+
+    release_repo_explicit = release_calls_name_the_repository(release_job_sections["release"]) and (
+        release_calls_name_the_repository(github_publish_job)
+    )
     pypi_publish_after_draft = (
         "--draft" in release_job_sections["release"]
         and "release" in release_job_sections["publish-python"]
@@ -15644,6 +15662,7 @@ def release_supply_chain_check() -> None:
         and "gh release edit" in github_publish_job
         and "--draft=false" in github_publish_job
         and "contents: write" in github_publish_job
+        and release_repo_explicit
     )
     check(
         ci_workflow.is_file()
@@ -15654,7 +15673,7 @@ def release_supply_chain_check() -> None:
         "正式 tag 发布复用完整 CI；PyPI 成功后才公开草稿 GitHub Release",
         f"CI 可复用={ci_reusable}，"
         f"quality job={bool(quality_job)}，未接门禁的 job={ungated_jobs}，"
-        f"PyPI-before-public-GitHub={pypi_publish_after_draft}",
+        f"PyPI-before-public-GitHub={pypi_publish_after_draft}, release repo explicit={release_repo_explicit}",
     )
     publish_job = release_job_sections["publish-python"]
     checks_source = "release_sha: ${{ needs.version-consistency.outputs.release_sha }}"
@@ -15672,7 +15691,7 @@ def release_supply_chain_check() -> None:
         "pattern: '!python-wheel-*'" in draft_job
         and wheel_artifact_pattern in draft_job
         and wheel_artifact_pattern in publish_job
-        and 'gh release download "$QX_RELEASE_TAG" --pattern \'*.whl\'' in draft_job
+        and 'gh release download "$QX_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern \'*.whl\'' in draft_job
         and 'diff -qr "$RUNNER_TEMP/pypi-wheels" "$RUNNER_TEMP/draft-wheels"' in draft_job,
         "草稿 Release 排除 CI 测试 wheel，并在上传 PyPI 前逐文件比对两个渠道",
         "草稿 Release 的 wheel 来源或两个渠道的文件比对缺失",
